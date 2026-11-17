@@ -3,7 +3,6 @@
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
-// XFAIL: *
 // RUN: %clang_raw -O3 -o %t.raw %s
 // RUN: %run %t.raw | FileCheck %s
 // RUN: %clang_ptsan_id32 -O3 -o %t.ptsan %s
@@ -11,10 +10,7 @@
 
 // SPASS stores negative integer symbols in pointer-typed values and compares
 // them as opaque sentinels. These distinct pointer values must compare unequal.
-// ID32 instead treats the negative value as encoded: its high bits select an
-// unused ID with zero decode bias, leaving only the low 32 bits for comparison.
-// This aliases the two sentinels. Keep the intended result as an expected
-// failure, even if this representation limitation is never addressed.
+// The reserved final ID preserves sign-extended 32-bit sentinels when decoded.
 
 // CHECK: member: 0
 

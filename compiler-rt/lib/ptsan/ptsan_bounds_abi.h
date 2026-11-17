@@ -37,7 +37,8 @@ static inline int ptsan_is_encoded_id32(uintptr_t bits) {
 
 // Decode an address, without checking bounds or allocation lifetime. ID32
 // decoding requires initialized metadata for the encoded ID. Strict ID32
-// expects encoded input (including null), not an arbitrary raw address:
+// expects encoded input (including null and negative 32-bit sentinels),
+// not an arbitrary raw address:
 // decoding is not idempotent, so do not decode its result again. Non-strict
 // ID32 passes unmarked values and UINTPTR_MAX through; ID16 masks the ID bits.
 #ifdef PTSAN_32_BIT_IDS

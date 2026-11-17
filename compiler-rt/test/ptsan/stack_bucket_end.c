@@ -108,7 +108,7 @@ __attribute__((noinline)) static void fill_many(void) {
 
 __attribute__((disable_sanitizer_instrumentation)) int main(void) {
   Limit = ptsan_get_stack_limit();
-  assert(Limit == (ptsan_id_bits() == 32 ? UINT64_C(1) << 32 : UINT16_MAX));
+  assert(Limit == (ptsan_id_bits() == 32 ? UINT32_MAX : UINT16_MAX));
 #ifdef TEST_SIGNALS
   install_handler();
 #endif

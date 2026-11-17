@@ -59,8 +59,9 @@ public:
     ClaimedBuckets[Bucket / 8] |= 1U << (Bucket % 8);
     --RemainingBuckets;
     u64 Start = PTSAN_ID_SPACE_BEGIN + (u64)Bucket * BucketSize;
-    // Reserve zero and the ID16 fallback slot when opening their buckets.
-    // Every other ID remains available, including the namespace's final bucket.
+    // Reserve zero and the final fallback/sentinel slot when opening their
+    // buckets. Every other ID remains available, including the namespace's
+    // final bucket.
     return {(PTSanID)Max(Start, u64{1}),
             Min(Start + BucketSize, (u64)LastIDNo + 1)};
   }
@@ -115,7 +116,7 @@ private:
       IDBucket Bucket = claimBucket();
       FreshIDBegin = Bucket.start;
       FreshIDEnd = Bucket.end;
-      // Endpoint buckets can exclude zero or the ID16 fallback slot.
+      // Endpoint buckets exclude zero or the final reserved slot.
       FreshIDsRemaining = (u32)(FreshIDEnd - FreshIDBegin);
       NextFreshID = FreshIDBegin;
       if (ClRandomizeIDs) {

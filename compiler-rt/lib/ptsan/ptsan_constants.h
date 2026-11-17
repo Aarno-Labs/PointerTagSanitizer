@@ -37,7 +37,9 @@ constexpr u64 NumIDs = 1ULL << PTSAN_ID_BITS;
 constexpr u32 DefaultIDNo = NumIDs - 1;
 constexpr u32 LastIDNo = NumIDs - 2;
 #else
-constexpr u32 LastIDNo = NumIDs - 1;
+// The final ID32 slot decodes negative 32-bit pointer sentinels.
+constexpr u32 SentinelIDNo = NumIDs - 1;
+constexpr u32 LastIDNo = NumIDs - 2;
 #endif
 
 // Bucket boundaries cover this aligned namespace; ID zero remains reserved.

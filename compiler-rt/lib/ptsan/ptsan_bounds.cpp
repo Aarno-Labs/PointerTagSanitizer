@@ -302,6 +302,10 @@ void InitializeIDs() {
 #ifdef PTSAN_HAS_DEFAULT_ID
   ptsan_bounds[DefaultIDNo].base = ClStrictMode ? 0 : (u64)DefaultIDNo << 48;
   ptsan_bounds[DefaultIDNo].span = ClStrictMode ? 0 : 0x0000ffffffffffff;
+#else
+  // Preserve sign-extended 32-bit sentinels with the ordinary additive decoder.
+  // This ID is never allocated, and its zero span forbids memory accesses.
+  ptsan_bounds[SentinelIDNo].base = (u64)SentinelIDNo << 32;
 #endif
 }
 
