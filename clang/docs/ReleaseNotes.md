@@ -1344,6 +1344,11 @@ latest release, please see the [Clang Web Site](https://clang.llvm.org) or the
 
 ### Sanitizers
 
+- PointerTagSanitizer adds opt-in instrumented glibc 2.43 builds on native
+  Linux x86-64, including strict static linking and startup-linked shared libc
+  with ID32. See {doc}`PointerTagSanitizer` for CMake targets, application
+  configurations, tests, and experimental limitations.
+
 - UndefinedBehaviorSanitizer now supports `__ubsan_default_suppressions`.
 - UndefinedBehaviorSanitizer now performs null, alignment, and array-bounds
   checks for aggregate (as opposed to scalar) copy operations in C; for C++,

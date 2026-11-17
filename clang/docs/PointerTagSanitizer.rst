@@ -19,7 +19,7 @@ stored in pointers. Compile and link with ``-fsanitize=ptsan``. PTSan expects
 mem2reg, so applications should be compiled with optimization (at least ``-O1``).
 
 PTSan supports non-strict mode with host glibc, and strict or non-strict mode
-with instrumented musl. Strict mode rejects untagged pointers, fallback
+with instrumented musl or experimental instrumented glibc. Strict mode rejects untagged pointers, fallback
 identifiers, and identifier exhaustion. Non-strict mode permits these cases
 for compatibility. The examples below target Linux x86-64.
 
@@ -151,6 +151,95 @@ the ID32 pointer format:
 
 Use ``clang`` for C applications; C-only musl builds can use the corresponding
 ``-c.cfg`` variants. ID32 cannot be combined with LAM.
+
+Using PTSan with instrumented glibc (experimental)
+-------------------------------------------------
+
+This builds glibc itself with PTSan. It is separate from the default host-glibc
+configuration, which intercepts an uninstrumented system libc. The checked libc
+uses the existing syscall handlers and a smaller set of wrappers for native
+startup, allocation and assembly boundaries.
+
+The current implementation requires native Linux x86-64 and glibc 2.43. Install
+GNU Make, GCC (for build tools and compiler support libraries), Bison 3 or newer,
+and Linux UAPI headers. All outputs stay in the selected LLVM build directory.
+No host libc files or upstream glibc sources are changed.
+
+From the LLVM checkout root:
+
+.. code-block:: console
+
+   cmake -S llvm -B "$LLVM_BUILD" -G Ninja \
+     -C clang/cmake/caches/PTSan.cmake -DPTSAN_BUILD_GLIBC=ON
+   cmake --build "$LLVM_BUILD" --target ptsan-glibc
+   cmake --build "$LLVM_BUILD" --target check-ptsan-glibc
+
+CMake downloads the pinned source archive and verifies its SHA-256. To use an
+existing source tree instead, set ``PTSAN_GLIBC_SOURCE_DIR``. Use
+``PTSAN_LIBC_BUILD_JOBS`` to limit each libc Make invocation; this option is
+shared with musl. ``PTSAN_LINUX_INCLUDE_DIRS`` can select an installed kernel
+headers tree when automatic discovery is insufficient.
+
+The ``install-ptsan-dependencies`` target installs the generated configs beside
+Clang and the libraries/sysroots under ``lib/ptsan`` (honoring LLVM's library
+directory suffix). Install Clang and its resource headers alongside them. The
+configs remain usable when that installation prefix moves; executables should
+be linked after the final prefix is chosen because the ELF interpreter path
+is absolute. GCC support-library paths still refer to the selected host GCC.
+
+The default glibc modes are ``strict``, ``id32-strict`` and
+``id32-strict-shared``. Set ``PTSAN_GLIBC_MODES`` to a semicolon-separated list
+to select these or the static ``nonstrict`` and ``id32-nonstrict`` modes.
+The shared mode requires ``id32-strict`` for its static math and C++ libraries.
+ID16 configurations enable signed-48 decoding and require native addresses
+below 2^47. This is opt-in; ordinary PTSan decoding is unchanged.
+
+For a CMake application, use the generated toolchain file:
+
+.. code-block:: console
+
+   cmake -S my-app -B my-app-build \
+     -DCMAKE_TOOLCHAIN_FILE="$LLVM_BUILD/bin/ptsan-glibc-id32-strict-shared.cmake"
+   cmake --build my-app-build
+
+The compiler is Clang itself. The toolchain file selects matching compile and
+link settings. For a direct C invocation, keep those phases separate and put
+the library response file after the application objects:
+
+.. code-block:: console
+
+   "$LLVM_BUILD/bin/clang" --config=ptsan-glibc-id32-strict-shared-c.cfg \
+     -O2 -c app.c -o app.o
+   "$LLVM_BUILD/bin/clang" --config=ptsan-glibc-id32-strict-shared-c-link.cfg \
+     app.o @"$LLVM_BUILD/bin/ptsan-glibc-id32-strict-shared-c-libs.rsp" -o app
+
+For C++, use ``ptsan-glibc-id32-strict-shared.cfg`` when compiling, and the
+``-cxx-link.cfg`` and ``-cxx-libs.rsp`` files when linking. Replace
+``id32-strict-shared`` with a static mode for static applications. Ordinary
+static host-glibc links remain unsupported by the driver.
+
+The libc and C++ libraries do not require an indicator bit. Applications that
+need it can add ``-mllvm -ptsan-support-indicator-bit`` to their compilation
+flags and use the same ID32 strict libraries. For runtime validation, CMake
+applications can set ``PTSAN_RUNTIME_VALIDATE=ON``; direct invocations must
+pair ``-fsanitize-ptsan-runtime-validate`` with ``-validate-libs.rsp``.
+
+Shared linking currently supports a non-PIE executable and checked libc loaded
+at startup. The loader remains native; math, libc++, libc++abi and libunwind
+remain static. Additional checked DSOs, ``dlopen``, robust mutexes and general
+``rseq`` support are outside this implementation. The lit suite records
+``dlopen`` and a broader shared C++ lifecycle failure as expected failures.
+The latter also reproduces with the original build helpers; shared exception,
+cancellation and main-thread exit regressions have separate passing coverage.
+
+The benchmark harnesses accept the opt-in ``instrumented-glibc`` group:
+``--modes instrumented-glibc`` for MultiSource/SPEC and
+``--group instrumented-glibc`` for Fleetbench. Existing default benchmark groups
+are unchanged. The PTSan CI workflow's ``glibc`` input additionally enables the
+build and lit tests. Selected upstream glibc tests can be compared with
+``PTSAN_GLIBC_UPSTREAM_TESTS=string/test-strcmp;stdlib/tst-strtol`` and the
+``check-ptsan-glibc-upstream`` target. Those integration tests use upstream
+Make rules; locale-dependent tests also need glibc's generated locale data.
 
 Limitations
 ===========
