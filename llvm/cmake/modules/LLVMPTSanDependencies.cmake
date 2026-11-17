@@ -5,6 +5,10 @@
 include(ExternalProject)
 include(GetClangResourceDir)
 
+if(CMAKE_CONFIGURATION_TYPES)
+  message(FATAL_ERROR "PTSan dependency builds require a single-configuration generator")
+endif()
+
 if(NOT CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux" OR
    NOT CMAKE_HOST_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64|aarch64|arm64|ARM64)$" OR
    CMAKE_CROSSCOMPILING)
@@ -18,6 +22,8 @@ endif()
 set(PTSAN_DEPENDENCIES_DIR "${LLVM_BINARY_DIR}/ptsan" CACHE PATH
   "Build and installation directory for PTSan dependencies")
 set(PTSAN_MUSL_SOURCE_DIR "" CACHE PATH "Path to an existing musl source tree")
+set(PTSAN_GLIBC_SOURCE_DIR "" CACHE PATH "Path to an existing glibc 2.43 source tree")
+option(PTSAN_BUILD_GLIBC "Build instrumented glibc (download sources if needed)" OFF)
 
 set(PTSAN_ID32_STACK_TEMPORAL_SAFETY 1 CACHE STRING
   "Stack temporal safety level for ID32 dependencies and generated configs (0 or 1)")
@@ -53,7 +59,7 @@ set(ptsan_config_header "\
 # See https://llvm.org/LICENSE.txt for license information.
 # SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 \n")
-# Generate configs for both layouts from the same options. The musl toolchain
+# Generate configs for both layouts from the same options. The libc toolchain
 # templates are completed after Clang is built and can locate GCC's libraries.
 function(ptsan_generate_config name content)
   cmake_parse_arguments(ARG "TOOLCHAIN" "" "" ${ARGN})
@@ -79,7 +85,7 @@ endfunction()
 # These remain ordinary compiler-rt and runtimes builds, each with its own
 # cache and install tree. Only the requested libraries are built and installed.
 function(ptsan_add_cmake_project name source binary cache)
-  cmake_parse_arguments(ARG "" "" "DEPENDS;CMAKE_ARGS;TARGETS" ${ARGN})
+  cmake_parse_arguments(ARG "" "" "DEPENDS;CMAKE_ARGS;TARGETS;CONFIGURE_DEPENDS;BYPRODUCTS" ${ARGN})
   ExternalProject_Add(${name}
     SOURCE_DIR "${source}"
     BINARY_DIR "${binary}"
@@ -104,16 +110,19 @@ function(ptsan_add_cmake_project name source binary cache)
       ${CMAKE_COMMAND} --build <BINARY_DIR> --target ${ARG_TARGETS}
     INSTALL_COMMAND ""
     BUILD_ALWAYS TRUE
+    BUILD_BYPRODUCTS ${ARG_BYPRODUCTS}
     USES_TERMINAL_CONFIGURE TRUE
     USES_TERMINAL_BUILD TRUE)
   ExternalProject_Add_StepDependencies(${name} configure
-    "${cache}" "${ptsan_source}/llvm/cmake/modules/LLVMPTSanMuslTarget.cmake"
-    "$<TARGET_FILE:clang>")
-  # Compiler changes can alter instrumentation without changing source files.
+    "${cache}" ${ARG_CONFIGURE_DEPENDS})
+  # Ninja/Make track changed flags, but not replacement of the compiler at the
+  # same path. Clean only for that event, before reconfiguring the child build.
   ExternalProject_Add_Step(${name} clean
-    COMMAND ${CMAKE_COMMAND} --build <BINARY_DIR> --target clean
-    DEPENDEES configure
-    DEPENDERS build
+    COMMAND ${CMAKE_COMMAND} -DPTSAN_BINARY_DIR=${binary}
+      -P "${ptsan_source}/llvm/cmake/modules/LLVMPTSanClean.cmake"
+    DEPENDS "$<TARGET_FILE:clang>"
+    DEPENDEES download
+    DEPENDERS configure
     USES_TERMINAL TRUE)
 endfunction()
 
@@ -167,41 +176,57 @@ if(NOT LLVM_ENABLE_IDE)
     DEPENDS ptsan-dependencies COMPONENT ptsan-dependencies)
 endif()
 
+if(PTSAN_MUSL_SOURCE_DIR OR PTSAN_GLIBC_SOURCE_DIR OR PTSAN_BUILD_GLIBC)
+  if(CMAKE_HOST_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$")
+    set(ptsan_libc_arch aarch64)
+  elseif(CMAKE_HOST_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
+    set(ptsan_libc_arch x86_64)
+  else()
+    message(FATAL_ERROR
+      "Unsupported PTSan libc host architecture '${CMAKE_HOST_SYSTEM_PROCESSOR}'")
+  endif()
+
+  # Locate Linux UAPI headers independently of the host libc's layout. The
+  # override also supports a separately installed kernel headers tree.
+  if(NOT PTSAN_LINUX_INCLUDE_DIRS)
+    find_path(PTSAN_LINUX_INCLUDE_DIR linux/version.h REQUIRED)
+    find_path(PTSAN_LINUX_ASM_INCLUDE_DIR asm/unistd.h
+      PATH_SUFFIXES "${CMAKE_LIBRARY_ARCHITECTURE}" "${ptsan_libc_arch}-linux-gnu"
+      REQUIRED)
+    set(PTSAN_LINUX_INCLUDE_DIRS
+      "${PTSAN_LINUX_ASM_INCLUDE_DIR};${PTSAN_LINUX_INCLUDE_DIR}"
+      CACHE STRING "Linux UAPI include directories for PTSan libc builds")
+  endif()
+  set(ptsan_linux_flags "")
+  foreach(dir IN LISTS PTSAN_LINUX_INCLUDE_DIRS)
+    string(APPEND ptsan_linux_flags " -idirafter ${dir}")
+  endforeach()
+  find_program(PTSAN_MAKE NAMES gmake make REQUIRED)
+  include(ProcessorCount)
+  ProcessorCount(ptsan_default_jobs)
+  if(ptsan_default_jobs EQUAL 0)
+    set(ptsan_default_jobs 1)
+  endif()
+  # Preserve existing build directories while moving to a libc-neutral option.
+  if(DEFINED PTSAN_MUSL_BUILD_JOBS)
+    set(ptsan_default_jobs "${PTSAN_MUSL_BUILD_JOBS}")
+  endif()
+  set(PTSAN_LIBC_BUILD_JOBS "${ptsan_default_jobs}" CACHE STRING
+    "Parallel jobs per PTSan libc build")
+  if(NOT PTSAN_LIBC_BUILD_JOBS MATCHES "^[1-9][0-9]*$")
+    message(FATAL_ERROR "PTSAN_LIBC_BUILD_JOBS must be a positive integer")
+  endif()
+endif()
+
+include(LLVMPTSanGlibc)
+
 if(NOT PTSAN_MUSL_SOURCE_DIR)
   return()
 endif()
-if(CMAKE_HOST_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$")
-  set(ptsan_musl_arch aarch64)
-elseif(CMAKE_HOST_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
-  set(ptsan_musl_arch x86_64)
-else()
-  message(FATAL_ERROR
-    "Unsupported PTSan musl host architecture '${CMAKE_HOST_SYSTEM_PROCESSOR}'")
-endif()
+set(ptsan_musl_arch "${ptsan_libc_arch}")
 set(ptsan_musl_target "${ptsan_musl_arch}-unknown-linux-musl")
 if(NOT EXISTS "${PTSAN_MUSL_SOURCE_DIR}/configure")
   message(FATAL_ERROR "PTSAN_MUSL_SOURCE_DIR must name a musl source tree")
-endif()
-
-# Linux UAPI headers are needed by the runtime and unwinder. Search these after
-# musl's headers so that host libc headers do not replace the sysroot headers.
-set(PTSAN_LINUX_INCLUDE_DIRS "/usr/include/${ptsan_musl_arch}-linux-gnu;/usr/include"
-  CACHE STRING "Linux UAPI include directories for the musl dependency builds")
-set(ptsan_linux_flags "")
-foreach(dir IN LISTS PTSAN_LINUX_INCLUDE_DIRS)
-  string(APPEND ptsan_linux_flags " -idirafter ${dir}")
-endforeach()
-
-find_program(PTSAN_MAKE NAMES gmake make REQUIRED)
-include(ProcessorCount)
-ProcessorCount(ptsan_musl_default_jobs)
-if(ptsan_musl_default_jobs EQUAL 0)
-  set(ptsan_musl_default_jobs 1)
-endif()
-set(PTSAN_MUSL_BUILD_JOBS "${ptsan_musl_default_jobs}" CACHE STRING
-  "Parallel jobs per musl libc build (defaults to the available CPU count)")
-if(NOT PTSAN_MUSL_BUILD_JOBS MATCHES "^[1-9][0-9]*$")
-  message(FATAL_ERROR "PTSAN_MUSL_BUILD_JOBS must be a positive integer")
 endif()
 set(ptsan_plain_root "${PTSAN_DEPENDENCIES_DIR}/musl-plain")
 set(ptsan_musl_runtime_root "${PTSAN_DEPENDENCIES_DIR}/musl-runtime")
@@ -280,7 +305,7 @@ function(ptsan_add_musl name binary install instrumented)
       --prefix=${install} "CC=${compiler}" "CFLAGS=${flags}"
       AR=${LLVM_RUNTIME_OUTPUT_INTDIR}/llvm-ar
       RANLIB=${LLVM_RUNTIME_OUTPUT_INTDIR}/llvm-ranlib
-    BUILD_COMMAND ${PTSAN_MAKE} -j${PTSAN_MUSL_BUILD_JOBS}
+    BUILD_COMMAND ${PTSAN_MAKE} -j${PTSAN_LIBC_BUILD_JOBS}
       -s -f Makefile -f ptsan.mk all
     INSTALL_COMMAND ${CMAKE_COMMAND} -E env --unset=DESTDIR
       ${PTSAN_MAKE} -s -f Makefile -f ptsan.mk install
@@ -305,11 +330,12 @@ ptsan_add_cmake_project(ptsan-musl-runtime
   "${ptsan_caches}/PTSan-musl-runtime.cmake"
   DEPENDS ptsan-musl-plain
   CMAKE_ARGS
-    -DPTSAN_LIBC_TARGET=${ptsan_musl_target}
+    -DPTSAN_MUSL_TARGET=${ptsan_musl_target}
     -DLLVM_CMAKE_DIR=${LLVM_BINARY_DIR}/lib/cmake/llvm
     "-DCMAKE_C_FLAGS=${ptsan_runtime_flags}"
     "-DCMAKE_CXX_FLAGS=${ptsan_runtime_flags}"
     -DCOMPILER_RT_PTSAN_MUSL_SOURCE_DIR=${PTSAN_MUSL_SOURCE_DIR}
+  CONFIGURE_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/LLVMPTSanMuslTarget.cmake"
   TARGETS ptsan builtins)
 
 # Only the runtime payload belongs in the install tree, not its CMake build.
@@ -442,10 +468,13 @@ ${ptsan_flags}
     "${ptsan_cxx_cache}"
     DEPENDS ptsan-musl-${ptsan_mode}
     CMAKE_ARGS ${ptsan_cxx_extra_args}
-      -DPTSAN_LIBC_TARGET=${ptsan_musl_target}
+      -DPTSAN_MUSL_TARGET=${ptsan_musl_target}
       -DCMAKE_INSTALL_PREFIX=${ptsan_musl_root}/cxx
       "-DCMAKE_C_FLAGS=${ptsan_cxx_flags}"
       "-DCMAKE_CXX_FLAGS=${ptsan_cxx_flags}"
+    CONFIGURE_DEPENDS
+      "${CMAKE_CURRENT_LIST_DIR}/LLVMPTSanMuslTarget.cmake"
+      "${CMAKE_CURRENT_LIST_DIR}/LLVMPTSanConfigureUnwind.cmake"
     TARGETS ${ptsan_cxx_targets})
   set_target_properties(ptsan-musl-${ptsan_mode}-cxx PROPERTIES
     PTSAN_MUSL_CXX_CONFIG "${ptsan_musl_cxx_toolchain_config}")

@@ -2,12 +2,13 @@
 # See https://llvm.org/LICENSE.txt for license information.
 # SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
-# Find the support libraries using the selected compiler and libc target, before the application sysroot changes GCC installation discovery.
+# Find support libraries before the application sysroot changes GCC
+# installation discovery.
 if(NOT PTSAN_LIBC_TARGET)
   message(FATAL_ERROR "PTSAN_LIBC_TARGET must be set explicitly")
 endif()
 execute_process(
-  COMMAND "${PTSAN_CLANG}" --target=${PTSAN_LIBC_TARGET} --rtlib=libgcc
+  COMMAND "${PTSAN_CLANG}" --no-default-config --target=${PTSAN_LIBC_TARGET} --rtlib=libgcc
     -print-libgcc-file-name
   RESULT_VARIABLE result
   OUTPUT_VARIABLE libgcc
@@ -17,7 +18,7 @@ if(NOT result EQUAL 0 OR NOT IS_ABSOLUTE "${libgcc}" OR NOT EXISTS "${libgcc}")
 endif()
 get_filename_component(PTSAN_GCC_INSTALL_DIR "${libgcc}" DIRECTORY)
 
-# The instrumented-libc resource directory contains the runtime, not Clang's builtin headers.
+# The instrumented-libc resource directory contains only the runtime.
 # Keep libc headers first, then use the compiler's own headers for intrinsics.
 execute_process(
   COMMAND "${PTSAN_CLANG}" --no-default-config -print-resource-dir

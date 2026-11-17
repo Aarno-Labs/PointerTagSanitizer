@@ -1,0 +1,57 @@
+# Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
+# See https://llvm.org/LICENSE.txt for license information.
+# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+# glibc configparms. Configure probes and the loader stay uninstrumented.
+ptsan-flags = @flags@
+ptsan-suffix = .o
+ptsan-native = abi-note.o init.o static-reloc.o libc-start.o libc-tls.o \
+  dl-tls_init_tp.o dl-tls.o dl-tunables.o dl-sysdep.o dl-early_allocate.o \
+  dl-minimal-malloc.o malloc.o brk.o sbrk.o mmap.o mmap64.o munmap.o mremap.o \
+  getpagesize.o
+ifeq (@shared@,FALSE)
+ifeq (@strict@,TRUE)
+ptsan-native += clone-internal.o
+CFLAGS-dl-support.c += $(if $(filter %.o,$@),-DPTSAN_GLIBC_STARTUP)
+CFLAGS-unwind.c += $(if $(filter %.o,$@),-mllvm -ptsan-strip-ptrtoint-function=unwind_stop)
+CFLAGS-libc-start.c += $(if $(filter %.o,$@),-I@ptsan_glibc_overlay@/startup)
+CFLAGS-malloc.c += $(if $(filter %.o,$@),-I@ptsan_glibc_overlay@/allocator)
+else
+ptsan-native += dl-support.o
+CFLAGS-dl-support.c += $(if $(filter %.o,$@),-mllvm -ptsan-strip-ids @id_flags@)
+endif
+CFLAGS-errlist-data-aux.S += $(ptsan-flags)
+CFLAGS-siglist-aux.S += $(ptsan-flags)
+endif
+
+ifeq (@shared@,TRUE)
+ptsan-suffix = .os
+ptsan-native = abi-note.os sofini.os init.os static-reloc.os libc-start.os libc-tls.os \
+  dl-tls_init_tp.os dl-tls.os dl-tunables.os dl-sysdep.os dl-early_allocate.os \
+  dl-minimal-malloc.os malloc.os brk.os sbrk.os mmap.os mmap64.os munmap.os \
+  mremap.os getpagesize.os clone-internal.os sigjmp.os
+# The executable supplies checked LLVM unwinding; omit libc's dlopen thunks.
+static-only-routines += unwind-resume unwind-link
+elide-routines.oS += unwind-resume unwind-link
+CFLAGS-errlist-data-aux-shared.S += $(ptsan-flags)
+CFLAGS-siglist-aux-shared.S += $(ptsan-flags)
+CFLAGS-unwind.c += $(if $(filter %.os,$@),-mllvm -ptsan-strip-ptrtoint-function=unwind_stop)
+CFLAGS-malloc.c += $(if $(filter %.os,$@),-I@ptsan_glibc_overlay@/allocator)
+CFLAGS-libc-start.c += $(if $(filter %.os,$@),-I@ptsan_glibc_overlay@/startup)
+CFLAGS-libc_early_init.c += $(if $(filter %.os,$@),-I@ptsan_glibc_overlay@/shared)
+CFLAGS-pthread_create.c += $(if $(filter %.os,$@),-include @ptsan_glibc_overlay@/shared/threads.h)
+CFLAGS-cancellation.c += $(if $(filter %.os,$@),-include @ptsan_glibc_overlay@/shared/threads.h)
+CFLAGS-init-first.c += $(if $(filter %.os,$@),-include @ptsan_glibc_overlay@/shared/init-first.h)
+CFLAGS-pthread_mutex_lock.c += $(if $(filter %.os,$@),-DPTSAN_MUTEX_LOCK -include @ptsan_glibc_overlay@/shared/mutex.h)
+CFLAGS-pthread_mutex_unlock.c += $(if $(filter %.os,$@),-include @ptsan_glibc_overlay@/shared/mutex.h)
+CFLAGS-dl-minimal.c += -I@ptsan_glibc_overlay@/shared/loader
+# Redirected checked calls hide this native loader dependency from glibc Make.
+rtld-string += strchrnul.os
+LDFLAGS.so += $(if $(filter libc.so,$(@F)),-Xlinker --version-script -Xlinker @ptsan_glibc_scripts@/PTSanGlibc.map)
+libc.so-no-z-defs = yes
+libm.so-no-z-defs = yes
+libmvec.so-no-z-defs = yes
+LDFLAGS.so += $(if $(filter libc.so libm.so libmvec.so,$(@F)),-Xlinker -T -Xlinker @ptsan_source@/compiler-rt/lib/ptsan/ptsan-init-ro.ld)
+endif
+config-extra-cflags = $(if $(and $(filter $(ptsan-suffix),$(suffix $@)),$(filter-out $(ptsan-native),$(notdir $@)),$(filter libc libm libpthread,$(in-module))),$(ptsan-flags))
+config-extra-cppflags = $(if $(and $(filter $(ptsan-suffix),$(suffix $@)),$(filter-out $(ptsan-native),$(notdir $@)),$(filter libc libm libpthread,$(in-module))),-I@ptsan_glibc_overlay@)
