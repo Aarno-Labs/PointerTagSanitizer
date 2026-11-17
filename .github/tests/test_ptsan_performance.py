@@ -136,6 +136,23 @@ class PerformanceTests(unittest.TestCase):
             ('glibc-id32', 'plain-glibc'), ('musl-strict-id32', 'plain-musl'),
             ('musl-nonstrict-id32', 'plain-musl')])
 
+    def test_glibc_modes_keep_matching_compile_and_link_configs(self):
+        for mode, prefix in (
+                ('glibc-instrumented-id32', 'ptsan-glibc-id32-strict-shared'),
+                ('glibc-instrumented-nonstrict-id32', 'ptsan-glibc-id32-nonstrict-shared')):
+            with self.subTest(mode=mode):
+                command = performance.multisource_command(
+                    Path('/build'), Path('/source'), Path('/output'), mode)
+                self.assertIn(f'-DCMAKE_TOOLCHAIN_FILE=/build/bin/{prefix}.cmake', command)
+                for language, suffix in (('C', '-c'), ('CXX', '')):
+                    flags, = [arg for arg in command
+                              if arg.startswith(f'-DCMAKE_{language}_FLAGS=')]
+                    self.assertIn(f'--config={prefix}{suffix}.cfg', flags)
+                args = performance.spec_arguments(
+                    Path('/build'), Path('/source'), mode,
+                    Path('/config'), Path('/output'), size='test')
+                self.assertIn(f'glibc_config={prefix}', args)
+
     def test_stack_temporal_policy(self):
         for group, temporal, preserve in (
                 ('software', 1, False), ('lam', 1, False),

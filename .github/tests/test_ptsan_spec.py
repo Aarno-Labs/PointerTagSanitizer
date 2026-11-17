@@ -12,7 +12,7 @@ from unittest.mock import Mock, patch
 SCRIPTS = Path(__file__).resolve().parents[1] / 'scripts'
 sys.path.insert(0, str(SCRIPTS))
 from ptsan_ci_config import spec_arguments, spec_benchmarks
-from ptsan_ci_modes import BASELINES, BASE_MODES, ID32_MODES, MODES, selected_modes
+from ptsan_ci_modes import BASELINES, BASE_MODES, EXPERIMENTAL_MODES, ID32_MODES, MODES, selected_modes
 
 spec = importlib.util.spec_from_file_location('ptsan_spec', SCRIPTS / 'ptsan-spec.py')
 runner = importlib.util.module_from_spec(spec)
@@ -95,7 +95,7 @@ class SpecTests(unittest.TestCase):
                 with self.subTest(mode=mode, size=size):
                     args = spec_arguments(Path('/build'), Path('/source'), mode,
                                           Path('/config'), Path('/output'), size=size)
-                    id32 = int(mode in ID32_MODES or mode == "glibc-instrumented-id32")
+                    id32 = int(mode in ID32_MODES + EXPERIMENTAL_MODES)
                     self.assertIn(f'id32={id32}', args)
                     self.assertIn('stack_temporal=1', args)
 

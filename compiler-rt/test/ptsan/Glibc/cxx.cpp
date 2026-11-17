@@ -1,5 +1,5 @@
-// XFAIL: glibc-shared
-// The pre-CMake shared build also fails in this broader C++ lifecycle test.
+// XFAIL: glibc-shared && glibc-strict
+// The pre-CMake strict shared build also fails in this C++ lifecycle test.
 // Keep it visible alongside the passing shared exception/cancellation tests.
 // REQUIRES: glibc-instrumented
 // RUN: %glibc_cxx %s -o %t.o

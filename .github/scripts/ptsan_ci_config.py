@@ -58,7 +58,8 @@ def multisource_command(build, workspace, output, mode, *, runtime_validate=Fals
             f"-DCMAKE_PROJECT_INCLUDE={workspace}/.github/multisource/compat.cmake",
             f"-DTEST_SUITE_LIT={multisource_lit(build)}"]
     if CONFIGURATIONS[mode].instrumented_glibc:
-        command += [f"-DCMAKE_TOOLCHAIN_FILE={build}/bin/ptsan-glibc-id32-strict-shared.cmake",
+        prefix = CONFIGURATIONS[mode].glibc_config
+        command += [f"-DCMAKE_TOOLCHAIN_FILE={build}/bin/{prefix}.cmake",
                     f"-DPTSAN_RUNTIME_VALIDATE={'ON' if runtime_validate else 'OFF'}"]
     return command
 
@@ -79,6 +80,8 @@ def spec_arguments(build, workspace, mode, config_path, output, *, size, stack_t
         "cxx_config": config.cxx or "-g",
         "compat_dir": workspace / ".github/spec/musl_compat",
     }
+    if config.instrumented_glibc:
+        definitions["glibc_config"] = config.glibc_config
     arguments = [f"--config={config_path}"]
     for key, value in definitions.items():
         arguments += ["--define", f"{key}={value}"]

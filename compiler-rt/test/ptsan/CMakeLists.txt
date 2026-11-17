@@ -73,7 +73,8 @@ if(LLVM_ENABLE_PTSAN_DEPENDENCIES AND LLVM_INCLUDE_RUNTIMES AND
   # Match the default modes before the dependency targets are defined later in
   # the LLVM configure. An explicit cache value selects the same subset in both.
   if(NOT DEFINED PTSAN_GLIBC_MODES)
-    set(PTSAN_GLIBC_MODES strict id32-strict id32-strict-shared)
+    set(PTSAN_GLIBC_MODES strict id32-strict id32-nonstrict
+      id32-strict-shared id32-nonstrict-shared)
   endif()
   set(PTSAN_GLIBC_TEST_COMPILER "$<TARGET_FILE:clang>")
   set(PTSAN_GLIBC_TESTSUITES)

@@ -167,6 +167,21 @@ class FleetbenchTests(unittest.TestCase):
             self.assertEqual(argv[0], '/llvm/bin/clang++')
             self.assertNotIn('-lstdc++', argv)
 
+    def test_shared_glibc_linking_preserves_strictness_and_validation(self):
+        for mode, prefix in (
+                ('glibc-instrumented-id32', 'ptsan-glibc-id32-strict-shared'),
+                ('glibc-instrumented-nonstrict-id32', 'ptsan-glibc-id32-nonstrict-shared')):
+            for performance in (False, True):
+                with self.subTest(mode=mode, performance=performance):
+                    config = {'build': '/llvm', 'mode': mode,
+                              'flags': fleet.compiler_flags(mode, performance)}
+                    args = compiler.command(config, [compiler.TARGET, 'file.o', '-pie'])
+                    self.assertIn(f'--config=/llvm/bin/{prefix}-cxx-link.cfg', args)
+                    suffix = '' if performance else '-validate'
+                    self.assertIn(f'@/llvm/bin/{prefix}-cxx{suffix}-libs.rsp', args)
+                    self.assertNotIn('-pie', args)
+                    self.assertNotIn(f'--config={prefix}.cfg', args)
+
     def test_plain_glibc_keeps_system_cxx(self):
         config = {'build': '/llvm', 'mode': 'plain-glibc', 'flags': ['-g']}
         self.assertIn('-lstdc++', compiler.command(config, [compiler.TARGET, 'file.o', '-lstdc++']))

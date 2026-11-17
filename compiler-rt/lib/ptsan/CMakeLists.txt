@@ -264,6 +264,18 @@ function(ptsan_add_runtime_variant runtime_name arch)
     EXTRA ptsan.syms.extra)
 
   add_dependencies(ptsan clang_rt.${runtime_name}-${arch}-symbols)
+
+  # The shared glibc bridge must use this runtime's pointer decoding policy.
+  if(COMPILER_RT_PTSAN_USE_INSTRUMENTED_LIBC AND
+     COMPILER_RT_PTSAN_LIBC STREQUAL "glibc" AND
+     runtime_name MATCHES "^ptsan_32bit(_strict)?$")
+    add_compiler_rt_runtime(clang_rt.${runtime_name}_glibc_dynamic
+      STATIC ARCHS ${arch}
+      SOURCES interceptors/ptsan_glibc_dynamic.cpp
+      CFLAGS ${PTSAN_CFLAGS}
+        -mcmodel=medium -fPIC -fvisibility=default -ffunction-sections -fdata-sections
+      PARENT_TARGET ptsan)
+  endif()
 endfunction()
 
 # -------------------------------------------------------------------
@@ -293,13 +305,3 @@ foreach(arch ${PTSAN_SUPPORTED_ARCH})
       -DPTSAN_LAM -DPTSAN_VALIDATE)
   endif()
 endforeach()
-
-if(COMPILER_RT_PTSAN_USE_INSTRUMENTED_LIBC AND
-   COMPILER_RT_PTSAN_LIBC STREQUAL "glibc")
-  add_compiler_rt_runtime(clang_rt.ptsan_glibc_dynamic
-    STATIC ARCHS x86_64
-    SOURCES interceptors/ptsan_glibc_dynamic.cpp
-    CFLAGS ${PTSAN_COMMON_CFLAGS} -DPTSAN_32_BIT_IDS -DPTSAN_STRICT_32_BIT_IDS
-      -mcmodel=medium -fPIC -fvisibility=default -ffunction-sections -fdata-sections
-    PARENT_TARGET ptsan)
-endif()

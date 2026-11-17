@@ -12,18 +12,21 @@ if(NOT ptsan_libc_arch STREQUAL "x86_64")
 endif()
 find_program(PTSAN_GLIBC_BUILD_CC NAMES gcc REQUIRED)
 find_package(BISON 3.0 REQUIRED)
-set(PTSAN_GLIBC_MODES "strict;id32-strict;id32-strict-shared" CACHE STRING
-  "Instrumented glibc modes: strict, nonstrict, id32-strict, id32-nonstrict, id32-strict-shared")
+set(PTSAN_GLIBC_MODES
+  "strict;id32-strict;id32-nonstrict;id32-strict-shared;id32-nonstrict-shared" CACHE STRING
+  "Instrumented glibc modes: strict, nonstrict, id32-strict, id32-nonstrict, id32-strict-shared, id32-nonstrict-shared")
 foreach(mode IN LISTS PTSAN_GLIBC_MODES)
-  if(NOT mode MATCHES "^(strict|nonstrict|id32-strict|id32-nonstrict|id32-strict-shared)$")
+  if(NOT mode MATCHES "^(strict|nonstrict|id32-(strict|nonstrict)(-shared)?)$")
     message(FATAL_ERROR "Unsupported PTSAN_GLIBC_MODES entry '${mode}'")
   endif()
+  # Shared builds use the matching static math and unwind libraries.
+  if(mode MATCHES "-shared$")
+    string(REGEX REPLACE "-shared$" "" static_mode "${mode}")
+    if(NOT static_mode IN_LIST PTSAN_GLIBC_MODES)
+      message(FATAL_ERROR "${mode} also requires ${static_mode}")
+    endif()
+  endif()
 endforeach()
-# The shared build uses the static math and unwind libraries from this mode.
-if("id32-strict-shared" IN_LIST PTSAN_GLIBC_MODES AND
-   NOT "id32-strict" IN_LIST PTSAN_GLIBC_MODES)
-  message(FATAL_ERROR "id32-strict-shared also requires id32-strict")
-endif()
 
 if(PTSAN_GLIBC_SOURCE_DIR)
   if(NOT EXISTS "${PTSAN_GLIBC_SOURCE_DIR}/configure")
@@ -205,9 +208,9 @@ foreach(mode IN LISTS PTSAN_GLIBC_MODES)
     endif()
   endif()
   set(static_mode "${mode}")
-  if(mode STREQUAL "id32-strict-shared")
+  if(mode MATCHES "-shared$")
     set(shared TRUE)
-    set(static_mode id32-strict)
+    string(REGEX REPLACE "-shared$" "" static_mode "${mode}")
   endif()
   set(root "${PTSAN_DEPENDENCIES_DIR}/glibc-${mode}")
   ptsan_add_glibc(${mode})
@@ -230,6 +233,9 @@ foreach(mode IN LISTS PTSAN_GLIBC_MODES)
   include("${ptsan_glibc_scripts}/LLVMPTSanGlibcConfigs.cmake")
   add_custom_target(ptsan-glibc-${mode}
     DEPENDS ptsan-glibc-${mode}-libc ptsan-glibc-runtime ptsan-glibc-${static_mode}-cxx)
+  if(shared)
+    add_dependencies(ptsan-glibc-${mode} ptsan-glibc-${static_mode}-libc)
+  endif()
   set_target_properties(ptsan-glibc-${mode} PROPERTIES
     PTSAN_GLIBC_COMPILER "${ptsan_clang}"
     PTSAN_GLIBC_CONFIG "${LLVM_RUNTIME_OUTPUT_INTDIR}/ptsan-glibc-${mode}")

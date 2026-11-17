@@ -12,8 +12,16 @@ class Configuration:
     id32: bool = False
     instrumented_glibc: bool = False
 
+    @property
+    def glibc_config(self):
+        return self.cxx.removeprefix("--config=").removesuffix(".cfg")
+
 
 CONFIGURATIONS = {
+    "glibc-instrumented-nonstrict-id32": Configuration(
+        "--config=ptsan-glibc-id32-nonstrict-shared-c.cfg",
+        "--config=ptsan-glibc-id32-nonstrict-shared.cfg",
+        id32=True, instrumented_glibc=True),
     "glibc-instrumented-id32": Configuration(
         "--config=ptsan-glibc-id32-strict-shared-c.cfg",
         "--config=ptsan-glibc-id32-strict-shared.cfg",
@@ -45,7 +53,7 @@ BASE_MODES = ("glibc", "musl-nonstrict", "musl-strict")
 LAM_MODES = tuple(mode + "-lam" for mode in BASE_MODES)
 ID32_MODES = tuple(mode + "-id32" for mode in BASE_MODES)
 DEFAULT_MODES = BASE_MODES + LAM_MODES + ID32_MODES
-EXPERIMENTAL_MODES = ("glibc-instrumented-id32",)
+EXPERIMENTAL_MODES = ("glibc-instrumented-id32", "glibc-instrumented-nonstrict-id32")
 MODES = DEFAULT_MODES + EXPERIMENTAL_MODES
 
 

@@ -187,10 +187,10 @@ configs remain usable when that installation prefix moves; executables should
 be linked after the final prefix is chosen because the ELF interpreter path
 is absolute. GCC support-library paths still refer to the selected host GCC.
 
-The default glibc modes are ``strict``, ``id32-strict`` and
-``id32-strict-shared``. Set ``PTSAN_GLIBC_MODES`` to a semicolon-separated list
-to select these or the static ``nonstrict`` and ``id32-nonstrict`` modes.
-The shared mode requires ``id32-strict`` for its static math and C++ libraries.
+The default glibc modes are ``strict``, ``id32-strict``, ``id32-nonstrict``,
+``id32-strict-shared`` and ``id32-nonstrict-shared``. Set ``PTSAN_GLIBC_MODES``
+to a semicolon-separated list to select these or the static ``nonstrict`` mode.
+Each shared mode requires its matching static mode for math and C++ libraries.
 ID16 configurations enable signed-48 decoding and require native addresses
 below 2^47. This is opt-in; ordinary PTSan decoding is unchanged.
 
@@ -215,11 +215,12 @@ the library response file after the application objects:
 
 For C++, use ``ptsan-glibc-id32-strict-shared.cfg`` when compiling, and the
 ``-cxx-link.cfg`` and ``-cxx-libs.rsp`` files when linking. Replace
-``id32-strict-shared`` with a static mode for static applications. Ordinary
-static host-glibc links remain unsupported by the driver.
+``id32-strict-shared`` with ``id32-nonstrict-shared`` for nonstrict applications,
+or with a static mode for static applications. Ordinary static host-glibc links
+remain unsupported by the driver.
 
-The libc and C++ libraries do not require an indicator bit. Applications that
-need it can add ``-mllvm -ptsan-support-indicator-bit`` to their compilation
+The strict libc and C++ libraries do not require an indicator bit. Applications
+that need it can add ``-mllvm -ptsan-support-indicator-bit`` to their compilation
 flags and use the same ID32 strict libraries. For runtime validation, CMake
 applications can set ``PTSAN_RUNTIME_VALIDATE=ON``; direct invocations must
 pair ``-fsanitize-ptsan-runtime-validate`` with ``-validate-libs.rsp``.
@@ -228,13 +229,14 @@ Shared linking currently supports a non-PIE executable and checked libc loaded
 at startup. The loader remains native; math, libc++, libc++abi and libunwind
 remain static. Additional checked DSOs, ``dlopen``, robust mutexes and general
 ``rseq`` support are outside this implementation. The lit suite records
-``dlopen`` and a broader shared C++ lifecycle failure as expected failures.
+``dlopen`` and a broader strict shared C++ lifecycle failure as expected failures.
 The latter also reproduces with the original build helpers; shared exception,
 cancellation and main-thread exit regressions have separate passing coverage.
 
 The benchmark harnesses accept the opt-in ``instrumented-glibc`` group:
 ``--modes instrumented-glibc`` for MultiSource/SPEC and
-``--group instrumented-glibc`` for Fleetbench. Existing default benchmark groups
+``--group instrumented-glibc`` for Fleetbench. This selects both strict and
+nonstrict dynamic ID32 builds. Existing default benchmark groups
 are unchanged. The PTSan CI workflow's ``glibc`` input additionally enables the
 build and lit tests. Selected upstream glibc tests can be compared with
 ``PTSAN_GLIBC_UPSTREAM_TESTS=string/test-strcmp;stdlib/tst-strtol`` and the

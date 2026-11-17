@@ -24,6 +24,7 @@
   ],
   "configurations": {
     "glibc-instrumented-id32": {},
+    "glibc-instrumented-nonstrict-id32": {},
     "glibc-id32": {
       "510.parest_r": {
         "category": "stack-out-of-bounds",

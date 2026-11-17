@@ -5,7 +5,8 @@
 // RUN: env PTSAN_PROBE=present %run %t stdio | FileCheck %s --check-prefix=STDIO
 // RUN: env PTSAN_PROBE=present %run %t process | FileCheck %s --check-prefix=PROCESS
 // RUN: not env PTSAN_PROBE=present %run %t bad 2>&1 | FileCheck %s --check-prefix=BAD
-// RUN: not env PTSAN_PROBE=present %run %t raw 2>&1 | FileCheck %s --check-prefix=BAD
+// RUN: %if glibc-strict %{ not env PTSAN_PROBE=present %run %t raw 2>&1 | FileCheck %s --check-prefix=BAD %}
+// RUN: %if !glibc-strict %{ env PTSAN_PROBE=present %run %t raw | FileCheck %s --check-prefix=GOOD %}
 // RUN: not env PTSAN_PROBE=present %run %t heap 2>&1 | FileCheck %s --check-prefix=BAD
 // RUN: not env PTSAN_PROBE=present %run %t use-after-free 2>&1 | FileCheck %s --check-prefix=BAD
 // RUN: not env PTSAN_PROBE=present %run %t formatted-bad 2>&1 | FileCheck %s --check-prefix=BAD

@@ -1,4 +1,4 @@
-// REQUIRES: glibc-strict
+// REQUIRES: glibc-strict || glibc-shared
 // RUN: %glibc_cc -fexceptions %s -o %t.o
 // RUN: %glibc_link %t.o -o %t %glibc_libs
 // RUN: timeout 30 %run %t exit
