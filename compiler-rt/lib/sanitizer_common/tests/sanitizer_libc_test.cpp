@@ -38,6 +38,24 @@ TEST(SanitizerCommon, InternalMemmoveRegression) {
   EXPECT_EQ(dest[4], src[4]);
 }
 
+// Both the aligned word fill and byte loop must truncate the int to a byte.
+TEST(SanitizerCommon, InternalMemsetByteValue) {
+  alignas(16) unsigned char actual[80];
+  unsigned char expected[80];
+  for (int value : {-257, -1, 0, 255, 256, 0x1234}) {
+    for (size_t offset : {0U, 1U, 15U}) {
+      for (size_t length : {0U, 1U, 15U, 16U, 32U, 63U}) {
+        memset(actual, 0x5a, sizeof(actual));
+        memset(expected, 0x5a, sizeof(expected));
+        memset(expected + offset, value, length);
+        EXPECT_EQ(actual + offset,
+                  internal_memset(actual + offset, value, length));
+        EXPECT_EQ(0, memcmp(actual, expected, sizeof(actual)));
+      }
+    }
+  }
+}
+
 TEST(SanitizerCommon, mem_is_zero) {
   size_t size = 128;
   char *x = new char[size];

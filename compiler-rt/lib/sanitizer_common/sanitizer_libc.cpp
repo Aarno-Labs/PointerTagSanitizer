@@ -85,7 +85,7 @@ SANITIZER_INTERFACE_ATTRIBUTE void *__sanitizer_internal_memset(void *s, int c,
   if ((reinterpret_cast<uptr>(s) % 16) == 0 && (n % 16) == 0) {
     u64 *p = reinterpret_cast<u64*>(s);
     u64 *e = p + n / 8;
-    u64 v = c;
+    u64 v = static_cast<u8>(c);
     v |= v << 8;
     v |= v << 16;
     v |= v << 32;

@@ -89,12 +89,12 @@ static void checkResult(void *result, void *expected) {
 // Bad modes: 1 = memset overflow, 2/3 = memcpy destination/source overflow,
 // 4/5 = memmove destination/source overflow. Zero exercises valid operations.
 __attribute__((noinline, no_builtin("memset", "memcpy", "memmove")))
-static void checkCalls(int indirect, int bad) {
-  unsigned char src[SIZE], dst[SIZE];
+static void checkCalls(int indirect, int bad, int value) {
+  _Alignas(16) unsigned char src[SIZE], dst[SIZE];
   if (!get_id(src) || !get_id(dst))
     _Exit(3);
 
-  void *result = CALL(memset, src, 7, SIZE + (bad == 1));
+  void *result = CALL(memset, src, value, SIZE + (bad == 1));
   checkResult(result, src);
   result = CALL(memcpy, dst, src + (bad == 3), SIZE + (bad == 2));
   checkResult(result, dst);
@@ -105,7 +105,7 @@ static void checkCalls(int indirect, int bad) {
     checkResult(result, dst + 1);
   }
   for (unsigned i = 0; i < SIZE; ++i)
-    if (((volatile unsigned char *)dst)[i] != 7)
+    if (((volatile unsigned char *)dst)[i] != (unsigned char)value)
       _Exit(7);
 }
 
@@ -140,8 +140,13 @@ int main(int argc, char **argv) {
   if (argc > 1 && argv[1][0] == 'b') {
     unsigned char dest[SIZE];
     checkIntrinsics(buffer, dest, sizeof(buffer), bad);
-  } else
-    checkCalls(argc > 1 && argv[1][0] == 'i', bad);
+  } else {
+    // C memset converts its int argument to an unsigned byte, including on
+    // the aligned runtime-helper path.
+    const int values[] = {7, -65, 0x1234};
+    for (unsigned i = 0; i < sizeof(values) / sizeof(values[0]); ++i)
+      checkCalls(argc > 1 && argv[1][0] == 'i', bad, values[i]);
+  }
   // Avoid the unrelated strict-mode libc exit/TLS issue.
   _Exit(0);
 }
