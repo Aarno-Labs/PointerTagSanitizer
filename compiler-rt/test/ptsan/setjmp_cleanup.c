@@ -203,8 +203,10 @@ static void *worker(void *unused) {
 
 int main(void) {
   worker(0);
+#ifndef PTSAN_TEST_SINGLE_THREAD
   pthread_t thread;
   assert(pthread_create(&thread, 0, worker, 0) == 0);
   assert(pthread_join(thread, 0) == 0);
+#endif
   fprintf(stderr, "setjmp-cleanup-ok\n");
 }

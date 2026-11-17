@@ -65,6 +65,9 @@
 #include <stdlib.h>
 #include <string.h>
 
+// glibc marks scans pure; observe their results so invalid calls execute too.
+static volatile uintptr_t result;
+
 static char *makeString(void) {
   char *string = (char *)malloc(2);
   if (string) {
@@ -175,7 +178,7 @@ static int testBadStrlen(void) {
   if (!source) {
     return 1;
   }
-  (void)strlen(source);
+  result = (uintptr_t)strlen(source);
   return 0;
 }
 
@@ -185,7 +188,7 @@ static int testBadStpcpySource(void) {
   if (!source || !dest) {
     return 1;
   }
-  (void)stpcpy(dest, source);
+  result = (uintptr_t)stpcpy(dest, source);
   return 0;
 }
 
@@ -195,7 +198,7 @@ static int testBadStrcpyDest(void) {
   if (!source || !dest) {
     return 1;
   }
-  (void)strcpy(dest, source);
+  result = (uintptr_t)strcpy(dest, source);
   return 0;
 }
 
@@ -204,7 +207,7 @@ static int testBadStrchrnul(void) {
   if (!source) {
     return 1;
   }
-  (void)strchrnul(source, 'Z');
+  result = (uintptr_t)strchrnul(source, 'Z');
   return 0;
 }
 
@@ -213,7 +216,7 @@ static int testBadStrchr(void) {
   if (!source) {
     return 1;
   }
-  (void)strchr(source, 'Z');
+  result = (uintptr_t)strchr(source, 'Z');
   return 0;
 }
 
@@ -222,7 +225,7 @@ static int testBadStrlcpySource(void) {
   if (!source) {
     return 1;
   }
-  (void)strlcpy(NULL, source, 0);
+  result = (uintptr_t)strlcpy(NULL, source, 0);
   return 0;
 }
 
@@ -232,7 +235,7 @@ static int testBadStrlcpyDest(void) {
   if (!source || !dest) {
     return 1;
   }
-  (void)strlcpy(dest, source, 2);
+  result = (uintptr_t)strlcpy(dest, source, 2);
   return 0;
 }
 
@@ -241,7 +244,7 @@ static int testBadMemchr(void) {
   if (!source) {
     return 1;
   }
-  (void)memchr(source, 'Z', 2);
+  result = (uintptr_t)memchr(source, 'Z', 2);
   return 0;
 }
 
@@ -251,7 +254,7 @@ static int testBadMemccpySource(void) {
   if (!source || !dest) {
     return 1;
   }
-  (void)memccpy(dest, source, 'Z', 2);
+  result = (uintptr_t)memccpy(dest, source, 'Z', 2);
   return 0;
 }
 
@@ -261,7 +264,7 @@ static int testBadMemccpyDest(void) {
   if (!source || !dest) {
     return 1;
   }
-  (void)memccpy(dest, source, '\0', 2);
+  result = (uintptr_t)memccpy(dest, source, '\0', 2);
   return 0;
 }
 
@@ -271,7 +274,7 @@ static int testBadStpncpySource(void) {
   if (!source || !dest) {
     return 1;
   }
-  (void)stpncpy(dest, source, 2);
+  result = (uintptr_t)stpncpy(dest, source, 2);
   return 0;
 }
 
@@ -281,7 +284,7 @@ static int testBadStrncpyDest(void) {
   if (!source || !dest) {
     return 1;
   }
-  (void)strncpy(dest, source, 2);
+  result = (uintptr_t)strncpy(dest, source, 2);
   return 0;
 }
 
@@ -292,9 +295,9 @@ static int testBadMemcmp(bool bad_left) {
     return 1;
   }
   if (bad_left) {
-    (void)memcmp(short_buffer, long_buffer, 2);
+    result = (uintptr_t)memcmp(short_buffer, long_buffer, 2);
   } else {
-    (void)memcmp(long_buffer, short_buffer, 2);
+    result = (uintptr_t)memcmp(long_buffer, short_buffer, 2);
   }
   return 0;
 }
@@ -306,9 +309,9 @@ static int testBadStrcmp(bool bad_left) {
     return 1;
   }
   if (bad_left) {
-    (void)strcmp(unterminated, terminated);
+    result = (uintptr_t)strcmp(unterminated, terminated);
   } else {
-    (void)strcmp(terminated, unterminated);
+    result = (uintptr_t)strcmp(terminated, unterminated);
   }
   return 0;
 }
@@ -320,9 +323,9 @@ static int testBadStrncmp(bool bad_left) {
     return 1;
   }
   if (bad_left) {
-    (void)strncmp(unterminated, terminated, 2);
+    result = (uintptr_t)strncmp(unterminated, terminated, 2);
   } else {
-    (void)strncmp(terminated, unterminated, 2);
+    result = (uintptr_t)strncmp(terminated, unterminated, 2);
   }
   return 0;
 }

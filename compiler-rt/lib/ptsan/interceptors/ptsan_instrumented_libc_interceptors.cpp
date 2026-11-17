@@ -531,6 +531,7 @@ __wrap_siglongjmp(sigjmp_buf environment, int value) {
   REAL(siglongjmp)(environment, value);
 }
 
+#ifdef PTSAN_MUSL_INTERCEPTION
 extern "C" SANITIZER_INTERFACE_ATTRIBUTE int
 __wrap___sigsetjmp_tail(sigjmp_buf environment, int value) {
   // Musl's assembly passes a raw buffer here on both returns. Keep this
@@ -540,6 +541,17 @@ __wrap___sigsetjmp_tail(sigjmp_buf environment, int value) {
                       value ? nullptr : mask);
   return value;
 }
+#else
+extern "C" SANITIZER_INTERFACE_ATTRIBUTE int
+__wrap___sigjmp_save(sigjmp_buf environment, int save_mask) {
+  // Glibc's setjmp assembly also passes a raw buffer to its C tail. The
+  // bootstrap cancellation buffer has space only for registers and this flag.
+  environment->__mask_was_saved = save_mask &&
+      internal_sigprocmask(SIG_BLOCK, nullptr,
+          (__sanitizer_sigset_t *)&environment->__saved_mask) == 0;
+  return 0;
+}
+#endif
 
 // The descriptor is an instrumented C object; the resolver and its DTV use
 // native addresses. The result remains a raw TLS ABI address (for example,
@@ -645,6 +657,17 @@ __wrap_memcmp(const void *left, const void *right, uptr size) {
   return 0;
 }
 
+// Clang can lower equality-only memcmp calls to glibc's bcmp entry point.
+extern "C" SANITIZER_INTERFACE_ATTRIBUTE int
+__wrap_bcmp(const void *, const void *, uptr)
+    __attribute__((alias("__wrap_memcmp")));
+
+#ifdef PTSAN_GLIBC_INTERCEPTION
+extern "C" SANITIZER_INTERFACE_ATTRIBUTE int
+__wrap___memcmpeq(const void *, const void *, uptr)
+    __attribute__((alias("__wrap_memcmp")));
+#endif
+
 extern "C" SANITIZER_INTERFACE_ATTRIBUTE int __wrap_strcmp(const char *left,
                                                            const char *right) {
   const unsigned char *raw_left = (const unsigned char *)clear_id(left);
@@ -704,11 +727,15 @@ using StpcpyFunction = char *(*)(char *, const char *);
 
 static char *wrapStpcpy(StpcpyFunction function, char *dest,
                         const char *source) {
-  // The no-checks body handles word overreads; preserve IDs through the copy
-  // and on its returned destination pointer.
+  // Check the logical copy before entering the optimized implementation.
   const uptr length = find_cstring_character(source, 0);
   checkMemoryRange(dest, length + 1, "write");
+#ifdef PTSAN_GLIBC_INTERCEPTION
+  return copy_id(function(clear_id(dest), clear_id(source)), dest);
+#else
+  // Musl's no-checks C body propagates IDs itself.
   return function(dest, source);
+#endif
 }
 
 extern "C" SANITIZER_INTERFACE_ATTRIBUTE char *
@@ -769,11 +796,15 @@ using StpncpyFunction = char *(*)(char *, const char *, uptr);
 
 static char *wrapStpncpy(StpncpyFunction function, char *dest,
                          const char *source, uptr size) {
-  // Preserve IDs through the no-checks copy. Its padding memset uses the
-  // no-checks memory wrapper; the full destination range is checked here.
+  // Read through NUL or size; padding still writes the full destination.
+  // Musl propagates IDs in C, while glibc's native body needs raw arguments.
   find_bounded_character(source, '\0', size);
   checkMemoryRange(dest, size, "write");
+#ifdef PTSAN_GLIBC_INTERCEPTION
+  return copy_id(function(clear_id(dest), clear_id(source), size), dest);
+#else
   return function(dest, source, size);
+#endif
 }
 
 extern "C" SANITIZER_INTERFACE_ATTRIBUTE char *
@@ -785,6 +816,336 @@ extern "C" SANITIZER_INTERFACE_ATTRIBUTE char *
 __wrap___stpncpy(char *dest, const char *source, uptr size) {
   return wrapStpncpy(REAL(__stpncpy), dest, source, size);
 }
+
+#ifdef PTSAN_GLIBC_INTERCEPTION
+// These are native assembly in glibc. Compose the existing checked primitives
+// and retain the caller's allocation ID on interior-pointer results.
+extern "C" SANITIZER_INTERFACE_ATTRIBUTE char *
+__wrap_strcpy(char *dest, const char *source) {
+  __wrap_stpcpy(dest, source);
+  return dest;
+}
+
+extern "C" SANITIZER_INTERFACE_ATTRIBUTE char *
+__wrap_strncpy(char *dest, const char *source, uptr size) {
+  __wrap_stpncpy(dest, source, size);
+  return dest;
+}
+
+extern "C" SANITIZER_INTERFACE_ATTRIBUTE void *
+__wrap_mempcpy(void *dest, const void *source, uptr size) {
+  __wrap_memcpy(dest, source, size);
+  return copy_id((char *)clear_id(dest) + size, dest);
+}
+
+// Preserve fortify's object-size check before the shared allocation checks.
+extern "C" NORETURN void __chk_fail();
+static void checkFortifySize(uptr size, uptr dest_size) {
+  if (size > dest_size)
+    __chk_fail();
+}
+
+extern "C" SANITIZER_INTERFACE_ATTRIBUTE void *
+__wrap___memcpy_chk(void *dest, const void *source, uptr size, uptr dest_size) {
+  checkFortifySize(size, dest_size);
+  return __wrap_memcpy(dest, source, size);
+}
+
+extern "C" SANITIZER_INTERFACE_ATTRIBUTE void *
+__wrap___memmove_chk(void *dest, const void *source, uptr size, uptr dest_size) {
+  checkFortifySize(size, dest_size);
+  return __wrap_memmove(dest, source, size);
+}
+
+extern "C" SANITIZER_INTERFACE_ATTRIBUTE void *
+__wrap___mempcpy_chk(void *dest, const void *source, uptr size, uptr dest_size) {
+  checkFortifySize(size, dest_size);
+  return __wrap_mempcpy(dest, source, size);
+}
+
+extern "C" SANITIZER_INTERFACE_ATTRIBUTE void *
+__wrap___memset_chk(void *dest, int value, uptr size, uptr dest_size) {
+  checkFortifySize(size, dest_size);
+  return __wrap_memset(dest, value, size);
+}
+
+extern "C" SANITIZER_INTERFACE_ATTRIBUTE char *
+__wrap_strcat(char *dest, const char *source) {
+  const uptr length = __wrap_strlen(dest);
+  __wrap_stpcpy(copy_id(clear_id(dest) + length, dest), source);
+  return dest;
+}
+
+extern "C" SANITIZER_INTERFACE_ATTRIBUTE char *
+__wrap_strncat(char *dest, const char *source, uptr size) {
+  const uptr length = __wrap_strlen(dest);
+  const uptr count = find_bounded_character(source, '\0', size);
+  checkMemoryRange(dest, length + count + 1, "write");
+  char *tail = clear_id(dest) + length;
+  REAL(memcpy)(tail, clear_id(source), count);
+  tail[count] = '\0';
+  return dest;
+}
+
+// glibc's span scanners read four bytes at a time past a logical match.
+// Validate the set once, then reuse the bounded byte scanner for the source.
+static uptr wrapStringSpan(const char *source, const char *set, bool reject) {
+  const uptr length = __wrap_strlen(set);
+  if (!reject && length == 0)
+    return 0;
+  bool table[256] = {};
+  const auto *raw_set = (const unsigned char *)clear_id(set);
+  for (uptr i = 0; i < length; ++i)
+    table[raw_set[i]] = true;
+  return find_matching_byte(source, UINT64_MAX, [&](unsigned char value) {
+    return value == '\0' || table[value] == reject;
+  });
+}
+
+extern "C" SANITIZER_INTERFACE_ATTRIBUTE uptr
+__wrap_strcspn(const char *source, const char *reject) {
+  return wrapStringSpan(source, reject, true);
+}
+
+extern "C" SANITIZER_INTERFACE_ATTRIBUTE uptr
+__wrap_strspn(const char *source, const char *accept) {
+  return wrapStringSpan(source, accept, false);
+}
+
+extern "C" SANITIZER_INTERFACE_ATTRIBUTE uptr
+__wrap_strnlen(const char *source, uptr size) {
+  return find_bounded_character(source, '\0', size);
+}
+
+extern "C" SANITIZER_INTERFACE_ATTRIBUTE char *
+__wrap_strchr(const char *source, int character) {
+  char *result = wrapStrchrnul(source, character);
+  return (unsigned char)*clear_id(result) == (unsigned char)character
+             ? result : nullptr;
+}
+
+DECLARE_REAL(void *, memrchr, const void *source, int character, uptr size)
+extern "C" SANITIZER_INTERFACE_ATTRIBUTE void *
+__wrap_memrchr(const void *source, int character, uptr size) {
+  // Reverse search starts at the last byte, so the full range must be valid.
+  checkMemoryRange(source, size, "read");
+  return copy_id(REAL(memrchr)(clear_id(source), character, size), source);
+}
+
+extern "C" SANITIZER_INTERFACE_ATTRIBUTE char *
+__wrap_strrchr(const char *source, int character) {
+  return (char *)__wrap_memrchr(source, character, __wrap_strlen(source) + 1);
+}
+
+extern "C" SANITIZER_INTERFACE_ATTRIBUTE void *
+__wrap_rawmemchr(const void *source, int character) {
+  const uptr offset = find_bounded_character(source, character, UINT64_MAX);
+  return copy_id((char *)clear_id(source) + offset, source);
+}
+
+// Public glibc longjmp keeps the environment tagged through C cleanup and
+// signal-mask restoration. Check the full saved environment, then decode only
+// at the machine-state restore boundary (including its fortified variant).
+DECLARE_REAL(NORETURN void, __longjmp, jmp_buf, int)
+extern "C" SANITIZER_INTERFACE_ATTRIBUTE NORETURN void
+__wrap___longjmp(jmp_buf environment, int value) {
+  wrapLongjmp(REAL(__longjmp), environment, value);
+}
+DECLARE_REAL(NORETURN void, ____longjmp_chk, jmp_buf, int)
+extern "C" SANITIZER_INTERFACE_ATTRIBUTE NORETURN void
+__wrap_____longjmp_chk(jmp_buf environment, int value) {
+  wrapLongjmp(REAL(____longjmp_chk), environment, value);
+}
+
+// Cancellation uses a smaller private buffer. Its native restore reads only
+// the machine registers, not the full public jmp_buf or saved signal mask.
+DECLARE_REAL(NORETURN void, __longjmp_cancel, __jmp_buf, int)
+extern "C" SANITIZER_INTERFACE_ATTRIBUTE NORETURN void
+__wrap___longjmp_cancel(__jmp_buf environment, int value) {
+  checkMemoryRange(environment, sizeof(__jmp_buf), "read");
+  REAL(__longjmp_cancel)(clear_id(environment), value);
+}
+
+// Locale objects contain tagged table pointers. Keep conversion in glibc's
+// instrumented C functions instead of passing that object to native assembly.
+extern "C" int REAL(tolower)(int) asm("tolower");
+extern "C" int REAL(tolower_l)(int, locale_t) asm("tolower_l");
+static int compareCase(const char *left, const char *right, uptr size,
+                       locale_t locale) {
+  const uptr left_bytes = bytes_remaining(left);
+  const uptr right_bytes = bytes_remaining(right);
+  for (uptr i = 0; i < size; ++i) {
+    if (i == left_bytes)
+      report_scan_read(left, i);
+    if (i == right_bytes)
+      report_scan_read(right, i);
+    const unsigned char a = clear_id(left)[i], b = clear_id(right)[i];
+    const int lower_a = locale ? REAL(tolower_l)(a, locale) : REAL(tolower)(a);
+    const int lower_b = locale ? REAL(tolower_l)(b, locale) : REAL(tolower)(b);
+    if (lower_a != lower_b || a == 0)
+      return lower_a - lower_b;
+  }
+  return 0;
+}
+
+extern "C" SANITIZER_INTERFACE_ATTRIBUTE int
+__wrap_strcasecmp(const char *left, const char *right) {
+  return compareCase(left, right, UINT64_MAX, nullptr);
+}
+extern "C" SANITIZER_INTERFACE_ATTRIBUTE int
+__wrap_strncasecmp(const char *left, const char *right, uptr size) {
+  return compareCase(left, right, size, nullptr);
+}
+extern "C" SANITIZER_INTERFACE_ATTRIBUTE int
+__wrap_strcasecmp_l(const char *left, const char *right, locale_t locale) {
+  return compareCase(left, right, UINT64_MAX, locale);
+}
+extern "C" SANITIZER_INTERFACE_ATTRIBUTE int
+__wrap_strncasecmp_l(const char *left, const char *right, uptr size,
+                     locale_t locale) {
+  return compareCase(left, right, size, locale);
+}
+
+static uptr findWideCharacter(const wchar_t *source, wchar_t character) {
+  return find_matching_element(source, UINT64_MAX, [=](wchar_t value) {
+    return value == character || value == L'\0';
+  });
+}
+
+extern "C" SANITIZER_INTERFACE_ATTRIBUTE uptr
+__wrap_wcslen(const wchar_t *source) {
+  return findWideCharacter(source, L'\0');
+}
+
+extern "C" SANITIZER_INTERFACE_ATTRIBUTE wchar_t *
+__wrap_wcschr(const wchar_t *source, wchar_t character) {
+  const uptr offset = findWideCharacter(source, character);
+  const wchar_t *raw = clear_id(source) + offset;
+  return *raw == character ? copy_id((wchar_t *)raw, source) : nullptr;
+}
+
+DECLARE_REAL(wchar_t *, wcsrchr, const wchar_t *, wchar_t)
+extern "C" SANITIZER_INTERFACE_ATTRIBUTE wchar_t *
+__wrap_wcsrchr(const wchar_t *source, wchar_t character) {
+  __wrap_wcslen(source);
+  return copy_id(REAL(wcsrchr)(clear_id(source), character), source);
+}
+
+extern "C" SANITIZER_INTERFACE_ATTRIBUTE wchar_t *
+__wrap_wmemchr(const wchar_t *source, wchar_t character, uptr size) {
+  const uptr offset = find_matching_element(source, size, [=](wchar_t value) {
+    return value == character;
+  });
+  return offset == size ? nullptr
+      : copy_id((wchar_t *)clear_id(source) + offset, source);
+}
+
+extern "C" SANITIZER_INTERFACE_ATTRIBUTE int
+__wrap_wcscmp(const wchar_t *left, const wchar_t *right) {
+  const uptr left_count = bytes_remaining(left) / sizeof(wchar_t);
+  const uptr right_count = bytes_remaining(right) / sizeof(wchar_t);
+  for (uptr i = 0;; ++i) {
+    if (i == left_count)
+      report_scan_read(left, i * sizeof(wchar_t), sizeof(wchar_t));
+    if (i == right_count)
+      report_scan_read(right, i * sizeof(wchar_t), sizeof(wchar_t));
+    const wchar_t a = clear_id(left)[i], b = clear_id(right)[i];
+    if (a != b)
+      return a < b ? -1 : 1;
+    if (a == L'\0')
+      return 0;
+  }
+}
+
+static uptr wideBytes(uptr count) {
+  CHECK_LE(count, UINTPTR_MAX / sizeof(wchar_t));
+  return count * sizeof(wchar_t);
+}
+
+DECLARE_REAL(int, wmemcmp, const wchar_t *, const wchar_t *, uptr)
+extern "C" SANITIZER_INTERFACE_ATTRIBUTE int
+__wrap_wmemcmp(const wchar_t *left, const wchar_t *right, uptr size) {
+  const uptr bytes = wideBytes(size);
+  checkMemoryRange(left, bytes, "read");
+  checkMemoryRange(right, bytes, "read");
+  return REAL(wmemcmp)(clear_id(left), clear_id(right), size);
+}
+
+DECLARE_REAL(wchar_t *, wmemset, wchar_t *, wchar_t, uptr)
+extern "C" SANITIZER_INTERFACE_ATTRIBUTE wchar_t *
+__wrap_wmemset(wchar_t *dest, wchar_t value, uptr size) {
+  checkMemoryRange(dest, wideBytes(size), "write");
+  REAL(wmemset)(clear_id(dest), value, size);
+  return dest;
+}
+
+// glibc's floating-point conversion uses native GMP limb operations. Its
+// x86-64 ABI uses unsigned-long limbs and a positive signed-long count.
+static uptr mpnBytes(sptr count) {
+  CHECK_GT(count, 0);
+  CHECK_LE((uptr)count, UINTPTR_MAX / sizeof(uptr));
+  return count * sizeof(uptr);
+}
+
+template <typename Function, typename Scalar>
+static uptr wrapMpn(Function function, uptr *dest, const uptr *source,
+                    sptr count, Scalar value) {
+  const uptr size = mpnBytes(count);
+  checkMemoryRange(dest, size, "write");
+  checkMemoryRange(source, size, "read");
+  return function(clear_id(dest), clear_id(source), count, value);
+}
+
+#define MPN_SCALAR(name, type)                                               \
+  DECLARE_REAL(uptr, name, uptr *, const uptr *, sptr, type)                   \
+  extern "C" SANITIZER_INTERFACE_ATTRIBUTE uptr __wrap_##name(                 \
+      uptr *dest, const uptr *source, sptr count, type value) {                \
+    return wrapMpn(REAL(name), dest, source, count, value);                    \
+  }
+MPN_SCALAR(__mpn_lshift, unsigned int)
+MPN_SCALAR(__mpn_rshift, unsigned int)
+MPN_SCALAR(__mpn_mul_1, uptr)
+MPN_SCALAR(__mpn_addmul_1, uptr)
+MPN_SCALAR(__mpn_submul_1, uptr)
+#undef MPN_SCALAR
+
+#define MPN_PAIR(name)                                                       \
+  DECLARE_REAL(uptr, name, uptr *, const uptr *, const uptr *, sptr)           \
+  extern "C" SANITIZER_INTERFACE_ATTRIBUTE uptr __wrap_##name(                 \
+      uptr *dest, const uptr *left, const uptr *right, sptr count) {           \
+    const uptr size = mpnBytes(count);                                       \
+    checkMemoryRange(dest, size, "write");                                   \
+    checkMemoryRange(left, size, "read");                                    \
+    checkMemoryRange(right, size, "read");                                   \
+    return REAL(name)(clear_id(dest), clear_id(left), clear_id(right), count); \
+  }
+MPN_PAIR(__mpn_add_n)
+MPN_PAIR(__mpn_sub_n)
+#undef MPN_PAIR
+
+// Static glibc also calls these names internally; share the same boundaries.
+#define STRING_ALIAS(name, target)                                           \
+  extern "C" SANITIZER_INTERFACE_ATTRIBUTE __typeof(__wrap_##target)           \
+      __wrap_##name __attribute__((alias("__wrap_" #target)));
+STRING_ALIAS(__mempcpy, mempcpy)
+STRING_ALIAS(__strncat, strncat)
+STRING_ALIAS(__strnlen, strnlen)
+STRING_ALIAS(__memrchr, memrchr)
+STRING_ALIAS(__rawmemchr, rawmemchr)
+STRING_ALIAS(index, strchr)
+STRING_ALIAS(rindex, strrchr)
+STRING_ALIAS(__wcslen, wcslen)
+STRING_ALIAS(__wcschr, wcschr)
+STRING_ALIAS(__wmemchr, wmemchr)
+STRING_ALIAS(__wcscmp, wcscmp)
+STRING_ALIAS(__wmemcmp, wmemcmp)
+STRING_ALIAS(__wmemset, wmemset)
+STRING_ALIAS(__strcasecmp, strcasecmp)
+STRING_ALIAS(__strncasecmp, strncasecmp)
+STRING_ALIAS(__strcasecmp_l, strcasecmp_l)
+STRING_ALIAS(__strncasecmp_l, strncasecmp_l)
+#undef STRING_ALIAS
+#endif // PTSAN_GLIBC_INTERCEPTION
 
 extern "C" SANITIZER_INTERFACE_ATTRIBUTE pid_t __wrap_vfork() {
   Report("PTSan does not support vfork process creation\n");

@@ -214,30 +214,36 @@ inline u64 bytes_remaining(T ptr) {
   return offset <= bounds.span ? bounds.span - offset : 0;
 }
 
-inline void report_scan_read(const void *ptr, u64 index) {
-  ptsan_complain(0, 0xdeadbeef, get_id(ptr), "read", get_addr(ptr) + index, 1);
+inline void report_scan_read(const void *ptr, u64 index, u64 size = 1) {
+  ptsan_complain(0, 0xdeadbeef, get_id(ptr), "read", get_addr(ptr) + index,
+                 size);
 }
 
-// Return the first matching byte's offset, or size if none matches. A match
+// Return the first matching element's index, or size if none matches. A match
 // before the bounds end is valid even when size extends beyond it;
 // size == 0 never reads or reports.
 // Bounds are loaded once; report before the first invalid read. If reporting
 // returns, continue with the ordinary operation, as other interceptors do.
 // The predicate can also express set membership for strpbrk/strcspn, or
 // non-membership for strspn, without duplicating the bounds-aware scan.
-template <typename Matches>
-inline u64 find_matching_byte(const void *source, u64 size, Matches matches) {
-  const auto *raw = (const unsigned char *)clear_id(source);
-  const u64 available = bytes_remaining(source);
+template <typename T, typename Matches>
+inline u64 find_matching_element(const T *source, u64 size, Matches matches) {
+  const auto *raw = clear_id(source);
+  const u64 available = bytes_remaining(source) / sizeof(T);
   for (u64 index = 0; index < size; ++index) {
     if (index == available) {
-      report_scan_read(source, index);
+      report_scan_read(source, index * sizeof(T), sizeof(T));
     }
     if (matches(raw[index])) {
       return index;
     }
   }
   return size;
+}
+
+template <typename Matches>
+inline u64 find_matching_byte(const void *source, u64 size, Matches matches) {
+  return find_matching_element((const unsigned char *)source, size, matches);
 }
 
 // Stop at the target or NUL, whichever comes first.
