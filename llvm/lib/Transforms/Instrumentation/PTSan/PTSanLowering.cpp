@@ -1410,16 +1410,12 @@ bool isUntaggedConstantPtr(Value *V) {
 static bool isUntaggedStripValue(Value *V) {
   // Preserve explicit code addresses and literals. This does not imply that
   // stripping an unknown value with the same bits would leave it unchanged.
-  if (isa<Function>(V) || isUntaggedConstantPtr(V) || isa<ConstantInt>(V)) {
-    return true;
-  }
-
   Value *Pointer;
   if (match(V, m_PtrToIntOrAddr(m_Value(Pointer)))) {
-    return isa<Function>(Pointer) || isUntaggedConstantPtr(Pointer);
+    return isUntaggedStripValue(Pointer);
   }
-
-  return false;
+  return isa<Function, BlockAddress>(V) || isUntaggedConstantPtr(V) ||
+         isa<ConstantInt>(V) || isNativeStackAddress(V);
 }
 
 Value *PTSanLowerer::lowerID16Strip(ID16StripAnchor Strip) {

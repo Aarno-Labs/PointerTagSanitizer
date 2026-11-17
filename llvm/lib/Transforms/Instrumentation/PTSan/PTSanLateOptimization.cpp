@@ -87,6 +87,10 @@ void PTSanLateOptimizer::insertTaggedUseAnchors() {
     }
 
     if (CastInst *PtrToInt = getPtrToInt(&I)) {
+      // A machine stack-address observation has no encoded representation.
+      if (isNativeStackAddress(PtrToInt->getOperand(0))) {
+        continue;
+      }
       addPointerUse(PtrToInt->getOperandUse(0));
       continue;
     }

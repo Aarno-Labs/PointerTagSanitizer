@@ -33,6 +33,7 @@
 #include "llvm/IR/DIBuilder.h"
 #include "llvm/IR/GlobalAlias.h"
 #include "llvm/IR/GlobalVariable.h"
+#include "llvm/IR/InlineAsm.h"
 #include "llvm/IR/Instruction.h"
 #include "llvm/IR/InstVisitor.h"
 #include "llvm/IR/InstIterator.h"
@@ -173,6 +174,45 @@ bool materializeConstantUsersOfGlobal(Function &F, GlobalValue *G) {
                                                true);
 }
 
+/*
+ * llvm.frameaddress(0) returns the native frame address with no allocation
+ * ID. glibc's x86-64 CURRENT_STACK_FRAME reads RSP using an empty
+ * asm with no inputs and a single output fixed to RSP. AArch64 can read SP
+ * the same way. With no instructions to execute, the output is the register's
+ * current value. Other registers and tied inputs can carry tagged pointers.
+ */
+bool isNativeStackAddress(Value *V) {
+  auto *Call = dyn_cast<CallBase>(V);
+  if (!Call || !Call->getType()->isPointerTy()) {
+    return false;
+  }
+  if (Call->getIntrinsicID() == Intrinsic::frameaddress) {
+    return cast<ConstantInt>(Call->getArgOperand(0))->isZero();
+  }
+  if (!Call->isInlineAsm() || !Call->arg_empty()) {
+    return false;
+  }
+  auto *Asm = cast<InlineAsm>(Call->getCalledOperand());
+  if (!Asm->getAsmString().empty()) {
+    return false;
+  }
+
+  // A pointer result and no arguments imply exactly one direct output.
+  auto Constraints = Asm->ParseConstraints();
+  if (Constraints.empty() || Constraints.front().Codes.size() != 1) {
+    return false;
+  }
+  for (auto &C : llvm::drop_begin(Constraints)) {
+    if (C.Type != InlineAsm::isClobber) {
+      return false;
+    }
+  }
+  StringRef Reg = Constraints.front().Codes.front();
+  Triple Target(Call->getModule()->getTargetTriple());
+  return (Target.getArch() == Triple::x86_64 && Reg == "{rsp}") ||
+         (Target.isAArch64() && Reg == "{sp}");
+}
+
 // Fixed representations constrain the value node. Otherwise MinCut chooses
 // its polarity from the surrounding uses and conversion costs.
 std::optional<Polarity>
@@ -183,7 +223,8 @@ getRequiredPolarity(PointerTagSanitizer &DS, Value *V) {
     return Polarity::Tagged;
   }
 
-  if (DS.getAsAnchor<SourceAnchor>(V) || DS.getAsAnchor<StripAnchor>(V)) {
+  if (DS.getAsAnchor<SourceAnchor>(V) || DS.getAsAnchor<StripAnchor>(V) ||
+      isNativeStackAddress(V)) {
     return Polarity::Stripped;
   }
 

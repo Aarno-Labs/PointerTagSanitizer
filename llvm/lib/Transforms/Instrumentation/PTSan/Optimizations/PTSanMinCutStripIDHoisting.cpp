@@ -670,7 +670,7 @@ Value *PTSanMinCutRewriter::getRetagID(Value *V, Instruction *UseIP) {
 
   // Instrumented stack allocations obtain IDs through SourceAnchor. Bare
   // allocas, including those in strip-only libraries, retain the raw ID zero.
-  if (isa<ConstantPointerNull, AllocaInst>(V)) {
+  if (isa<ConstantPointerNull, AllocaInst>(V) || isNativeStackAddress(V)) {
     return cacheID(ConstantInt::get(DS.U64Ty, 0));
   }
 

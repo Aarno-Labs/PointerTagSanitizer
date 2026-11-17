@@ -78,6 +78,9 @@ void setPTSanPolarityMetadata(Instruction &I, Polarity P);
 
 class PointerTagSanitizer;
 
+// Native stack addresses supplied by the machine, without allocation metadata.
+bool isNativeStackAddress(Value *V);
+
 // Required value polarity, or nullopt when MinCut may choose either.
 // Operand polarity constraints are checked separately.
 std::optional<Polarity> getRequiredPolarity(PointerTagSanitizer &DS, Value *V);
