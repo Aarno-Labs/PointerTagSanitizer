@@ -102,7 +102,7 @@ class PTSanThread {
   int ThreadStartC11();
 
   PTSanID takeID() {
-#ifdef PTSAN_MUSL_INTERCEPTION
+#ifdef PTSAN_INSTRUMENTED_LIBC
     if (ptsan_in_signal_context) {
       return SignalIdCache.take();
     }
@@ -111,7 +111,7 @@ class PTSanThread {
   }
 
   void returnID(PTSanID id) {
-#ifdef PTSAN_MUSL_INTERCEPTION
+#ifdef PTSAN_INSTRUMENTED_LIBC
     if (ptsan_in_signal_context) {
       SignalIdCache.returnID(id);
       return;
@@ -143,7 +143,7 @@ class PTSanThread {
   // and is never consumed by generated code, which requires a nonzero salt.
   u32 StackOrigins[StackOriginCount + 1];
 #endif
-#ifdef PTSAN_MUSL_INTERCEPTION
+#ifdef PTSAN_INSTRUMENTED_LIBC
   SignalSafeIDCache SignalIdCache;
 #endif
 
@@ -159,9 +159,9 @@ void SetCurrentThread(PTSanThread *t);
 // Final teardown only, with signals blocked and cached IDs already released.
 void ClearCurrentThread();
 
-#ifdef PTSAN_MUSL_INTERCEPTION
-// Call only at a final musl exit boundary; leaves all signals blocked.
-void FinishMuslThread();
+#ifdef PTSAN_INSTRUMENTED_LIBC
+// Call only at a final libc exit boundary; leaves all signals blocked.
+void FinishInstrumentedLibcThread();
 #endif
 
 } // namespace __ptsan

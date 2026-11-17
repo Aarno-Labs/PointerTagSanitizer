@@ -6,7 +6,22 @@ option(COMPILER_RT_PTSAN_USE_INSTRUMENTED_LIBC
 set(COMPILER_RT_PTSAN_MUSL_SOURCE_DIR "" CACHE PATH
   "Path to the musl source tree used by the instrumented-libc PTSan runtime")
 
+set(COMPILER_RT_PTSAN_LIBC "musl" CACHE STRING
+  "Instrumented libc implementation: musl or glibc")
 if(COMPILER_RT_PTSAN_USE_INSTRUMENTED_LIBC AND
+   NOT COMPILER_RT_PTSAN_LIBC MATCHES "^(musl|glibc)$")
+  message(FATAL_ERROR "COMPILER_RT_PTSAN_LIBC must be musl or glibc")
+endif()
+
+if(COMPILER_RT_PTSAN_USE_INSTRUMENTED_LIBC AND
+   COMPILER_RT_PTSAN_LIBC STREQUAL "glibc" AND
+   (NOT CMAKE_SYSTEM_NAME STREQUAL "Linux" OR
+    NOT PTSAN_SUPPORTED_ARCH STREQUAL "x86_64"))
+  message(FATAL_ERROR "Instrumented glibc requires Linux x86-64")
+endif()
+
+if(COMPILER_RT_PTSAN_USE_INSTRUMENTED_LIBC AND
+   COMPILER_RT_PTSAN_LIBC STREQUAL "musl" AND
    NOT IS_DIRECTORY "${COMPILER_RT_PTSAN_MUSL_SOURCE_DIR}/arch")
   message(FATAL_ERROR
     "COMPILER_RT_PTSAN_MUSL_SOURCE_DIR must name a musl source tree when "
@@ -32,10 +47,10 @@ set(PTSAN_RTL_SOURCES
 
 if(COMPILER_RT_PTSAN_USE_INSTRUMENTED_LIBC)
   list(APPEND PTSAN_RTL_SOURCES
-    ptsan_signal.cpp
-    ptsan_musl_internal.c
-    interceptors/ptsan_instrumented_libc_interceptors.cpp
-  )
+    interceptors/ptsan_instrumented_libc_interceptors.cpp ptsan_signal.cpp)
+  if(COMPILER_RT_PTSAN_LIBC STREQUAL "musl")
+    list(APPEND PTSAN_RTL_SOURCES ptsan_musl_internal.c)
+  endif()
 else()
   list(APPEND PTSAN_RTL_SOURCES
     interceptors/ptsan_interceptors_with_libc_headers.cpp
@@ -58,6 +73,7 @@ set(PTSAN_RTL_HEADERS
   ptsan_thread.h
   ptsan_signal.h
   ptsan_ptr_utils.h
+  ptsan_instrumented_libc_abi.h
   ptsan_instrumented_libc_interception.h
   ptsan_musl_internal.h
   interceptors/ptsan_common_interceptors.inc
@@ -67,8 +83,11 @@ set(PTSAN_RTL_HEADERS
 )
 
 set(PTSAN_COMMON_CFLAGS ${SANITIZER_COMMON_CFLAGS} -g )
-append_list_if(COMPILER_RT_PTSAN_USE_INSTRUMENTED_LIBC
-  -DPTSAN_MUSL_INTERCEPTION PTSAN_COMMON_CFLAGS)
+if(COMPILER_RT_PTSAN_USE_INSTRUMENTED_LIBC)
+  list(APPEND PTSAN_COMMON_CFLAGS -DPTSAN_INSTRUMENTED_LIBC)
+  string(TOUPPER "${COMPILER_RT_PTSAN_LIBC}" ptsan_libc)
+  list(APPEND PTSAN_COMMON_CFLAGS -DPTSAN_${ptsan_libc}_INTERCEPTION)
+endif()
 append_rtti_flag(OFF PTSAN_COMMON_CFLAGS)
 # Prevent clang from generating libc calls.
 append_list_if(COMPILER_RT_HAS_FFREESTANDING_FLAG -ffreestanding PTSAN_COMMON_CFLAGS)
@@ -166,7 +185,8 @@ function(ptsan_add_runtime_variant runtime_name arch)
   if(runtime_name MATCHES "^ptsan_32bit")
     list(APPEND PTSAN_STRIP_FLAGS -fsanitize-ptsan-32-bit-ids)
   endif()
-  if(COMPILER_RT_PTSAN_USE_INSTRUMENTED_LIBC)
+  if(COMPILER_RT_PTSAN_USE_INSTRUMENTED_LIBC AND
+     COMPILER_RT_PTSAN_LIBC STREQUAL "musl")
     if(NOT EXISTS
        "${COMPILER_RT_PTSAN_MUSL_SOURCE_DIR}/arch/${arch}/syscall_arch.h")
       message(FATAL_ERROR

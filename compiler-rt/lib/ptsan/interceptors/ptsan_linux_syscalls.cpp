@@ -7,9 +7,8 @@
 //===----------------------------------------------------------------------===//
 //
 // Shared Linux syscall handling for public syscall() calls on host libc and
-// musl's syscall.h overlay. Typed handlers validate and strip pointer arguments
-// before calling an executor with raw kernel result semantics. Musl also
-// supplies a cancellable executor for its internal cancellation boundary.
+// instrumented-libc overlays. Typed handlers validate and strip pointer
+// arguments before calling raw or cancellable kernel executors.
 //
 //===----------------------------------------------------------------------===//
 
@@ -87,6 +86,7 @@
 #include <linux/sockios.h>
 #include <linux/udp.h>
 
+#include <errno.h>
 #include <fcntl.h>
 #include <mqueue.h>
 #include <netinet/in.h>
@@ -103,6 +103,9 @@
 #include <sys/msg.h>
 #include <sys/prctl.h>
 #include <sys/resource.h>
+#ifdef PTSAN_GLIBC_INTERCEPTION
+#include <sys/rseq.h>
+#endif
 #include <sys/select.h>
 #include <sys/sem.h>
 #include <sys/shm.h>
@@ -698,8 +701,8 @@ static sptr SYSCALL_HANDLER(clone)(const SyscallExecutor &executor,
   sptr &child_tid = e;
   const sptr tls = d;
 #endif
-  if (a == (CLONE_CHILD_SETTID | CLONE_CHILD_CLEARTID | SIGCHLD) &&
-      b == 0 && c == 0 && tls == 0) {
+  if (a == (CLONE_CHILD_SETTID | CLONE_CHILD_CLEARTID | SIGCHLD) && b == 0 &&
+      c == 0 && tls == 0) {
     child_tid = (sptr)checkAndStrip((int *)child_tid, sizeof(int));
     return executor(SYS_clone, a, b, c, d, e, f);
   }
@@ -1202,6 +1205,9 @@ struct KernelTermios2 {
   uint8_t cc[19];
   uint32_t ispeed, ospeed;
 };
+static_assert(sizeof(KernelTermios2) == 44);
+static_assert(__builtin_offsetof(KernelTermios2, ispeed) == 36);
+static_assert(__builtin_offsetof(KernelTermios2, ospeed) == 40);
 
 // ioctl request numbers select the type of the variadic third argument. Keep
 // this as an explicit list: many legacy requests do not encode their layout,
@@ -1222,8 +1228,8 @@ static sptr SYSCALL_HANDLER(ioctl)(const SyscallExecutor &executor, int fd,
   case _IOW('T', 0x2b, KernelTermios2): // TCSETS2
   case _IOW('T', 0x2c, KernelTermios2): // TCSETSW2
   case _IOW('T', 0x2d, KernelTermios2): // TCSETSF2
-    argument = (unsigned long)checkAndStrip((void *)argument,
-                                          sizeof(KernelTermios2));
+    argument =
+        (unsigned long)checkAndStrip((void *)argument, sizeof(KernelTermios2));
     break;
   case TIOCGWINSZ:
   case TIOCSWINSZ: {
@@ -1839,9 +1845,9 @@ SYSCALL_HANDLER(rt_sigaction)(const SyscallExecutor &executor, int signal,
   old_action = checkAndStrip(old_action, sizeof(__sanitizer_kernel_sigaction_t),
                              /*optional=*/true);
   const auto *kernel_action = action;
-#ifdef PTSAN_MUSL_INTERCEPTION
-  // Only instrumented musl has compiler-generated signal entry wrappers.
-  // glibc's public syscall interceptor keeps the caller's native handler.
+#ifdef PTSAN_INSTRUMENTED_LIBC
+  // Instrumented libcs use compiler-generated entries. The host-libc runtime
+  // retains the caller's native handler.
   __sanitizer_kernel_sigaction_t prepared;
   if (action) {
     prepared = *action;
@@ -1857,7 +1863,7 @@ SYSCALL_HANDLER(rt_sigaction)(const SyscallExecutor &executor, int signal,
 #endif
   const sptr result = executor(SYS_rt_sigaction, (sptr)signal, (sptr)kernel_action,
                                (sptr)old_action, (sptr)signal_mask_size, 0, 0);
-#ifdef PTSAN_MUSL_INTERCEPTION
+#ifdef PTSAN_INSTRUMENTED_LIBC
   if (result == 0 && old_action) {
     // The kernel wrote the previous handler into this output buffer during the
     // call, which was wrapped. Here, we give it the unwrapped version
@@ -3120,7 +3126,8 @@ static sptr SYSCALL_HANDLER(getrusage)(const SyscallExecutor &executor, int who,
 }
 
 #ifdef SYS_time
-static sptr SYSCALL_HANDLER(time)(const SyscallExecutor &executor, time_t *time) {
+static sptr SYSCALL_HANDLER(time)(const SyscallExecutor &executor,
+                                  time_t *time) {
   time = checkAndStrip(time, sizeof(*time), /*optional=*/true);
   return executor(SYS_time, (sptr)time, 0, 0, 0, 0, 0);
 }
@@ -4079,12 +4086,12 @@ sptr __ptsan::dispatchSyscall(const SyscallExecutor &executor, sptr number,
 #endif
 
   switch (number) {
-#ifdef PTSAN_MUSL_INTERCEPTION
+#ifdef PTSAN_INSTRUMENTED_LIBC
   case SYS_exit:
-    FinishMuslThread();
-    // musl's __pthread_exit already retries SYS_exit in an infinite loop.
+    FinishInstrumentedLibcThread();
+    // Both libcs retry SYS_exit in an infinite loop.
     // Keep that loop in the uninstrumented runtime: after retiring stack/TLS
-    // IDs, we must not return to instrumented musl if the syscall is denied.
+    // IDs, we must not return to instrumented libc if the syscall is denied.
     // SYS_exit_group bypasses per-thread cleanup and leaves other threads'
     // metadata intact.
     for (;;) {
@@ -4739,7 +4746,7 @@ sptr __ptsan::dispatchSyscall(const SyscallExecutor &executor, sptr number,
 
 #undef SYSCALL_HANDLER
 
-#ifdef PTSAN_MUSL_INTERCEPTION
+#ifdef PTSAN_INSTRUMENTED_LIBC
 
 using RawSyscallFunction = sptr (*)(sptr, sptr, sptr, sptr, sptr, sptr, sptr);
 
@@ -4762,6 +4769,7 @@ ptsan_musl_syscall(RawSyscallFunction call, sptr number, sptr a, sptr b,
   return dispatchSyscall(executor, number, a, b, c, d, e, f);
 }
 
+#ifdef PTSAN_MUSL_INTERCEPTION
 // Do not pull cancellation support into programs using musl's weak fallback.
 // When cancellation support is linked, its strong references to __cp_begin,
 // __cp_end and __cp_cancel pull in the assembly object and resolve this symbol.
@@ -4769,26 +4777,140 @@ extern "C" SANITIZER_WEAK_ATTRIBUTE sptr
 __real___syscall_cp_asm(volatile void *, sptr, sptr, sptr, sptr, sptr, sptr,
                         sptr);
 
+#endif
+
+using CancellableSyscallFunction = sptr (*)(volatile void *, sptr, sptr, sptr,
+                                            sptr, sptr, sptr, sptr);
 struct CancellableSyscallExecutor final : SyscallExecutor {
-  explicit CancellableSyscallExecutor(volatile void *cancel) : cancel(cancel) {}
+  CancellableSyscallExecutor(CancellableSyscallFunction call,
+                             volatile void *cancel)
+      : call(call), cancel(cancel) {}
 
   sptr operator()(sptr number, sptr a, sptr b, sptr c, sptr d, sptr e,
                   sptr f) const override {
-    CHECK(__real___syscall_cp_asm);
-    return __real___syscall_cp_asm(cancel, number, a, b, c, d, e, f);
+    CHECK(call);
+    return call(cancel, number, a, b, c, d, e, f);
   }
 
 private:
+  CancellableSyscallFunction call;
   volatile void *cancel;
 };
 
+#ifdef PTSAN_MUSL_INTERCEPTION
 extern "C" SANITIZER_INTERFACE_ATTRIBUTE sptr
 __wrap___syscall_cp_asm(volatile void *cancel, sptr number, sptr a, sptr b,
                         sptr c, sptr d, sptr e, sptr f) {
   // This is musl's internal cancellation flag, not a syscall buffer. Leave
   // cancellation itself to the original assembly, including its PC labels.
-  CancellableSyscallExecutor executor(clear_id(cancel));
+  CancellableSyscallExecutor executor(__real___syscall_cp_asm,
+                                      clear_id(cancel));
   return dispatchSyscall(executor, number, a, b, c, d, e, f);
 }
 
-#endif
+#else  // PTSAN_GLIBC_INTERCEPTION
+// The glibc overlay and assembly stubs share this fixed-width raw boundary.
+// Keep the actual instruction in the native runtime, outside instrumentation.
+static sptr glibcRawSyscall(sptr number, sptr a, sptr b, sptr c, sptr d, sptr e,
+                            sptr f) {
+  register sptr r10 asm("r10") = d;
+  register sptr r8 asm("r8") = e;
+  register sptr r9 asm("r9") = f;
+  sptr result;
+  asm volatile("syscall"
+               : "=a"(result)
+               : "a"(number), "D"(a), "S"(b), "d"(c), "r"(r10), "r"(r8), "r"(r9)
+               : "rcx", "r11", "memory", "cc");
+  return result;
+}
+
+extern "C" SANITIZER_INTERFACE_ATTRIBUTE NORETURN void
+ptsan_glibc_unsupported_robust_mutex() {
+  Report("PTSan does not support robust mutexes\n");
+  internal__exit(1);
+}
+
+extern "C" SANITIZER_INTERFACE_ATTRIBUTE sptr ptsan_glibc_syscall(
+    sptr number, sptr a, sptr b, sptr c, sptr d, sptr e, sptr f) {
+  RawSyscallExecutor executor(glibcRawSyscall);
+  if (number == SYS_rseq) {
+    // glibc registers its own idle rseq area; it never publishes rseq_cs.
+    // This is a private startup boundary, not application rseq support.
+    CHECK_EQ(c, 0);
+    CHECK_GE(b, sizeof(struct rseq));
+    auto *area = checkAndStrip((struct rseq *)a, b);
+    CHECK_EQ((uptr)area, (uptr)__builtin_thread_pointer() + __rseq_offset);
+    CHECK_EQ(area->rseq_cs, 0);
+    return executor(number, (sptr)area, b, c, d, e, f);
+  }
+  if (number == SYS_set_robust_list) {
+    // Only glibc's private startup registration is allowed. The pthreadP.h
+    // overlay rejects robust operations before they can change this list;
+    // public syscall() still reaches the shared unsupported handler.
+    CHECK_EQ(b, sizeof(struct robust_list_head));
+    auto *head = (struct robust_list_head *)a;
+    head = checkAndStrip(head, sizeof(*head));
+    CHECK_EQ(clear_id(head->list.next), &head->list);
+    CHECK_EQ(head->list_op_pending, nullptr);
+    // A caller-provided stack may have given the self-link an allocation ID.
+    head->list.next = &head->list;
+    return executor(number, (sptr)head, b, 0, 0, 0, 0);
+  }
+  return dispatchSyscall(executor, number, a, b, c, d, e, f);
+}
+
+// Match syscall.S: consume six ABI slots, including unused ones. The typed
+// handler decides which arguments have meaning; success preserves errno.
+extern "C" SANITIZER_INTERFACE_ATTRIBUTE sptr __wrap_syscall(sptr number,
+                                                             sptr a, sptr b,
+                                                             sptr c, sptr d,
+                                                             sptr e, sptr f) {
+  int *error_slot = clear_id(&errno);
+  const int saved_errno = *error_slot;
+  RawSyscallExecutor executor(glibcRawSyscall);
+  sptr result = dispatchSyscall(executor, number, a, b, c, d, e, f);
+  int error;
+  if (internal_iserror((uptr)result, &error)) {
+    *error_slot = error;
+    return -1;
+  }
+  *error_slot = saved_errno;
+  return result;
+}
+
+// The allocator still calls native __mmap/__munmap. Public mapping APIs use
+// the same checked lifecycle handlers as public syscall(), without retagging
+// or changing the allocator's backing storage.
+extern "C" SANITIZER_INTERFACE_ATTRIBUTE void *
+__wrap_mmap(void *address, uptr size, int prot, int flags, int fd, s64 offset) {
+  return (void *)__wrap_syscall(SYS_mmap, (sptr)address, size, prot, flags, fd,
+                                offset);
+}
+extern "C" SANITIZER_INTERFACE_ATTRIBUTE void *__wrap_mmap64(void *, uptr, int,
+                                                             int, int, s64)
+    __attribute__((alias("__wrap_mmap")));
+extern "C" SANITIZER_INTERFACE_ATTRIBUTE int __wrap_munmap(void *address,
+                                                           uptr size) {
+  return __wrap_syscall(SYS_munmap, (sptr)address, size, 0, 0, 0, 0);
+}
+
+// __mremap stays native for malloc's backing storage, as __mmap does.
+// The shared handler rejects forms requiring a fifth argument before using it.
+extern "C" SANITIZER_INTERFACE_ATTRIBUTE void *
+__wrap_mremap(void *address, uptr old_size, uptr new_size, int flags, ...) {
+  return (void *)__wrap_syscall(SYS_mremap, (sptr)address, old_size, new_size,
+                                flags, 0, 0);
+}
+
+extern "C" sptr __real___syscall_cancel_arch(volatile void *, sptr, sptr, sptr,
+                                             sptr, sptr, sptr, sptr);
+extern "C" SANITIZER_INTERFACE_ATTRIBUTE sptr
+__wrap___syscall_cancel_arch(volatile void *cancel, sptr number, sptr a, sptr b,
+                             sptr c, sptr d, sptr e, sptr f) {
+  // Retain glibc's cancellation test and PC labels around the real syscall.
+  CancellableSyscallExecutor executor(__real___syscall_cancel_arch,
+                                      clear_id(cancel));
+  return dispatchSyscall(executor, number, a, b, c, d, e, f);
+}
+#endif // PTSAN_MUSL_INTERCEPTION
+#endif // PTSAN_INSTRUMENTED_LIBC

@@ -18,27 +18,46 @@ extern const SignalEntry
 extern const SignalEntry __stop_ptsan_signal_entries[] SANITIZER_WEAK_ATTRIBUTE;
 }
 
-const SignalEntry *__ptsan::GetSignalEntry(void *Handler) {
-  for (auto *E = __start_ptsan_signal_entries;
-       E && E != __stop_ptsan_signal_entries; ++E) {
-    if (E->Handler == Handler) {
+struct SignalTable {
+  const SignalEntry *Begin, *End;
+};
+// Additional startup images register before threads or application handlers
+// can run. Tables remain live and unchanged for the lifetime of the process.
+static InternalMmapVectorNoCtor<SignalTable> SignalTables;
+extern "C" SANITIZER_INTERFACE_ATTRIBUTE void
+ptsan_register_signal_entries(const SignalEntry *Begin,
+                              const SignalEntry *End) {
+  SignalTables.push_back({Begin, End});
+}
+
+static const SignalEntry *findSignalEntry(void *Pointer, bool IsEntry) {
+  auto Find = [=](SignalTable Table) -> const SignalEntry * {
+    for (auto *E = Table.Begin; E && E != Table.End; ++E)
+      if ((IsEntry ? E->Entry : E->Handler) == Pointer)
+        return E;
+    return nullptr;
+  };
+  if (auto *E =
+          Find({__start_ptsan_signal_entries, __stop_ptsan_signal_entries}))
+    return E;
+  for (const auto &Table : SignalTables)
+    if (auto *E = Find(Table))
       return E;
-    }
-  }
+  return nullptr;
+}
+
+const SignalEntry *__ptsan::GetSignalEntry(void *Handler) {
+  if (auto *E = findSignalEntry(Handler, false))
+    return E;
   REPORT_ERROR("PTSan: signal handler has no compiler-generated entry\n");
   Abort();
 }
 
 void *__ptsan::OriginalSignalHandler(void *Entry) {
-  if (Entry == (void *)SIG_DFL || Entry == (void *)SIG_IGN) {
+  if (Entry == (void *)SIG_DFL || Entry == (void *)SIG_IGN)
     return Entry;
-  }
-  for (auto *E = __start_ptsan_signal_entries;
-       E && E != __stop_ptsan_signal_entries; ++E) {
-    if (E->Entry == Entry) {
-      return E->Handler;
-    }
-  }
+  if (auto *E = findSignalEntry(Entry, true))
+    return E->Handler;
   REPORT_ERROR("PTSan: registered signal handler is not a compiler-generated entry\n");
   Abort();
 }

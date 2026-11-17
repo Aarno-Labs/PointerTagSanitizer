@@ -151,8 +151,8 @@ void ptsan_retire_mmap_if_exact(void *address, u64 size);
 
 // Final thread-exit path: same exact-range check, but return the ID directly
 // to the shared pool after the thread/cache has been destroyed. The caller
-// must have called FinishMuslThread(), which leaves signals blocked through
-// the final unmap/exit so no handler runs without a PTSan thread.
+// must have called FinishInstrumentedLibcThread(), which leaves signals blocked
+// through the final unmap/exit so no handler runs without a PTSan thread.
 void ptsan_retire_mmap_if_exact_direct(void *address, u64 size);
 
 extern SANITIZER_INTERFACE_ATTRIBUTE

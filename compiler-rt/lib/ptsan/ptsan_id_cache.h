@@ -71,7 +71,7 @@ class IDCache {
   void drainReturns();
 };
 
-// A distinct per-thread instance used only by instrumented-musl signal
+// A distinct per-thread instance used only by instrumented-libc signal
 // handlers. Atomic heads and sparse return slots preserve ownership across
 // nested handlers and nonlocal exits.
 class SignalSafeIDCache {

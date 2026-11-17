@@ -166,7 +166,7 @@ void PTSanThread::Destroy() {
       InternalFree(ExecEnvpScratch);
     }
   }
-#ifdef PTSAN_MUSL_INTERCEPTION
+#ifdef PTSAN_INSTRUMENTED_LIBC
   SignalIdCache.release();
 #endif
   ClearCurrentThread();

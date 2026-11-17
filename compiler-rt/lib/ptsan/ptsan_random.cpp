@@ -97,7 +97,8 @@ static ALWAYS_INLINE void generateBlocks(const u32 *Key, u64 Counter,
   }
 }
 
-#if defined(__x86_64__)
+// Static glibc has not applied IFUNC relocations during early ID setup.
+#if defined(__x86_64__) && !defined(PTSAN_GLIBC_INTERCEPTION)
 __attribute__((target_clones("avx512f", "avx2", "default")))
 #endif
 static void

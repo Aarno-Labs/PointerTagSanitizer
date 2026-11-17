@@ -37,7 +37,7 @@ bool __ptsan::ptsan_init_is_running;
 
 
 namespace __ptsan {
-#ifndef PTSAN_MUSL_INTERCEPTION
+#ifndef PTSAN_INSTRUMENTED_LIBC
 // Thread interception
 static pthread_key_t tsd_key;
 static bool tsd_key_inited = false;
@@ -78,7 +78,7 @@ void SetCurrentThread(PTSanThread *t) {
     ptsan_stack_id_limit = 0;
   }
 
-#ifndef PTSAN_MUSL_INTERCEPTION
+#ifndef PTSAN_INSTRUMENTED_LIBC
   // An uninstrumented libc needs no PTSan state after its TSD destructors.
   CHECK(tsd_key_inited);
   pthread_setspecific(tsd_key, (void *)t);
@@ -94,9 +94,9 @@ void ClearCurrentThread() {
   atomic_signal_fence(memory_order_seq_cst);
 }
 
-#ifdef PTSAN_MUSL_INTERCEPTION
-void FinishMuslThread() {
-  // Instrumented musl still uses stack and TLS IDs after running TSD
+#ifdef PTSAN_INSTRUMENTED_LIBC
+void FinishInstrumentedLibcThread() {
+  // Instrumented libc still uses stack and TLS IDs after running TSD
   // destructors. Retire them only at SYS_exit or __unmapself, with no return
   // to instrumented code. Keep every signal blocked through the final exit.
   __sanitizer_sigset_t set;
@@ -109,7 +109,7 @@ void FinishMuslThread() {
     t->Destroy();
   }
 }
-#else
+#elif !defined(PTSAN_INSTRUMENTED_LIBC)
 void PTSanTSDDtor(void *tsd) {
   PTSanThread *t = (PTSanThread*)tsd;
   if (t->destructor_iterations_ > 1) {
@@ -261,13 +261,13 @@ static void ptsanInitStart() {
   ptsan_next_stack_id = 1;
   ptsan_stack_id_limit = 0;
 
-#ifndef PTSAN_MUSL_INTERCEPTION
-  // Musl has already registered these ranges in its pre-TLS startup wrapper.
+#ifndef PTSAN_INSTRUMENTED_LIBC
+  // The instrumented-libc startup wrapper already registered these ranges.
   InitializeSharedConstantRanges();
 #endif
-  // Musl has TLS by this point. Install the thread record
+  // TLS is available by this point. Install the thread record
   // before returning to instrumented startup code, including va_start users.
-#ifndef PTSAN_MUSL_INTERCEPTION
+#ifndef PTSAN_INSTRUMENTED_LIBC
   PTSanTSDInit(PTSanTSDDtor);
 #endif
 
@@ -282,7 +282,7 @@ static void ptsanInitFinish() {
 
   ptsan_init_is_running = false;
   ptsan_initialized = true;
-#ifndef PTSAN_MUSL_INTERCEPTION
+#ifndef PTSAN_INSTRUMENTED_LIBC
   // ptsan is initialized, but there are potentially libc calls between
   // here an main (in c++ at least). PointerTagSanitizer will add a
   // call to ptsan_enable_libc_instr in main, which will set this back to
@@ -298,12 +298,12 @@ SANITIZER_INTERFACE_ATTRIBUTE void __ptsan_init() {
     return;
 
   ptsanInitStart();
-#ifndef PTSAN_MUSL_INTERCEPTION
+#ifndef PTSAN_INSTRUMENTED_LIBC
   ptsanInitFinish();
 #endif
 }
 
-#ifdef PTSAN_MUSL_INTERCEPTION
+#ifdef PTSAN_INSTRUMENTED_LIBC
 // An instrumented libc needs its PTSan-generated global proxy constructors to
 // run after the ID tables exist but before initialization calls into libc.
 SANITIZER_INTERFACE_ATTRIBUTE void __ptsan_finish_instrumented_libc_init() {

@@ -13,10 +13,10 @@
 
 namespace __ptsan {
 
-#ifdef PTSAN_MUSL_INTERCEPTION
+#ifdef PTSAN_INSTRUMENTED_LIBC
 // Construction saves the calling thread's current signal mask and immediately
 // blocks all blockable signals. Destruction restores that thread's saved mask.
-// This includes musl's cancellation signal and asynchronously sent instances of
+// This includes libc's cancellation signal and asynchronously sent instances of
 // SIGSEGV, SIGBUS, etc. Protected transactions must not touch faultable
 // application buffers or call user code.
 class ScopedSignalBlock {
@@ -64,8 +64,8 @@ inline void SignalSafeInternalFree(void *Pointer) {
   __sanitizer::InternalFree(Pointer);
 }
 
-// Static-musl entries emitted into the ptsan_signal_entries linker section.
-// The binding never changes after loading the executable.
+// Instrumented-libc entries emitted into the ptsan_signal_entries section.
+// Startup images keep these bindings unchanged for the process lifetime.
 struct SignalEntry {
   void *Handler;
   void *Entry;

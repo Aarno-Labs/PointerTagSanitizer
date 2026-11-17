@@ -242,11 +242,12 @@ static int record_shared_constant_ranges(struct dl_phdr_info *info, size_t,
   return 1;
 }
 
-#ifdef PTSAN_MUSL_INTERCEPTION
+#ifdef PTSAN_INSTRUMENTED_LIBC
 void InitializeSharedConstantRanges() {
   CHECK(SharedConstantRangeCount == 0);
-  // Static musl bootstrap cannot call instrumented dl_iterate_phdr before TLS.
-  // Derive the load bias from the segment containing the linker-supplied header.
+  // Libc bootstrap cannot call instrumented dl_iterate_phdr before TLS.
+  // Derive the load bias from the segment containing the linker-supplied
+  // header.
   extern const ElfW(Ehdr) __ehdr_start
       __attribute__((visibility("hidden")));
   const auto *phdrs = (const ElfW(Phdr) *)(

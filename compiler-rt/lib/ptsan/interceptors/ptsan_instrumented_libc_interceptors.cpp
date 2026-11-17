@@ -10,7 +10,8 @@
 // entering uninstrumented code.  A libc built with PTSan needs the opposite:
 // pointers must retain their IDs so libc can validate and propagate them.
 //
-// This file contains the musl API boundaries needed by instrumented musl.  The
+// Allocation and memory boundaries are shared by instrumented musl and glibc;
+// startup and thread-layout hooks remain libc-specific. The
 // initial static implementation mostly uses the linker's --wrap support;
 // memcpy/memmove/memset references are redirected by the PTSan pass instead.
 // This avoids dlsym-based interception and its dependency on a dynamic loader.
@@ -24,11 +25,16 @@
 #include "../ptsan_thread.h"
 #include "../ptsan_signal.h"
 #include "../ptsan_musl_internal.h"
+#include "../ptsan_instrumented_libc_abi.h"
+#include "ptsan_interceptors.h"
 
 #include "sanitizer_common/sanitizer_linux.h"
 
 #include <elf.h>
 #include <link.h>
+#ifdef PTSAN_GLIBC_INTERCEPTION
+#include <linux/sched.h>
+#endif
 #include <locale.h>
 #include <sched.h>
 #include <setjmp.h>
@@ -49,14 +55,20 @@ namespace __ptsan {
 void InitializeInterceptors() {}
 } // namespace __ptsan
 
+#ifdef PTSAN_MUSL_INTERCEPTION
 DECLARE_REAL(int, __libc_start_main, int (*main)(int, char **, char **),
              int argc, char **argv, void (*init)(), void (*fini)(),
              void (*ldso_fini)())
+#endif
 DECLARE_REAL(void *, malloc, uptr size)
 DECLARE_REAL(void *, calloc, uptr nmemb, uptr size)
 DECLARE_REAL(void *, __libc_malloc, uptr size)
 DECLARE_REAL(void *, __libc_calloc, uptr nmemb, uptr size)
 DECLARE_REAL(void *, aligned_alloc, uptr alignment, uptr size)
+#ifdef PTSAN_GLIBC_INTERCEPTION
+DECLARE_REAL(void *, memalign, uptr alignment, uptr size)
+DECLARE_REAL(void *, __libc_memalign, uptr alignment, uptr size)
+#endif
 DECLARE_REAL(int, posix_memalign, void **result, uptr alignment, uptr size)
 DECLARE_REAL(void *, realloc, void *ptr, uptr size)
 DECLARE_REAL(void *, __libc_realloc, void *ptr, uptr size)
@@ -108,34 +120,46 @@ void *REAL(__tls_get_addr)(const uptr *index) asm("__tls_get_addr");
 
 static int CapturedArgc;
 static char **CapturedArgv;
+#ifdef PTSAN_MUSL_INTERCEPTION
 static int (*CapturedMain)(int, char **, char **);
 static char **InitialEnvironment;
+#endif
 
-struct GlobalInitializer {
-  void (*externs)();
-  void (*tags)();
-  void (*pointers)();
-};
 extern "C" {
-extern const GlobalInitializer __start_ptsan_global_init[]
+extern const ptsan_global_initializer __start_ptsan_global_init[]
     __attribute__((weak, visibility("hidden")));
-extern const GlobalInitializer __stop_ptsan_global_init[]
+extern const ptsan_global_initializer __stop_ptsan_global_init[]
     __attribute__((weak, visibility("hidden")));
 }
 
-static void initializeGlobals() {
+static void initializeGlobals(void (*additional)(int) = nullptr) {
   InitializeSharedConstantRanges();
   for (auto *module = __start_ptsan_global_init;
        module != __stop_ptsan_global_init; ++module)
     module->externs();
+  if (additional)
+    additional(0);
   for (auto *module = __start_ptsan_global_init;
        module != __stop_ptsan_global_init; ++module)
     module->tags();
+  if (additional)
+    additional(1);
   for (auto *module = __start_ptsan_global_init;
        module != __stop_ptsan_global_init; ++module)
     module->pointers();
+  if (additional)
+    additional(2);
 }
 
+#ifdef PTSAN_GLIBC_INTERCEPTION
+extern "C" SANITIZER_INTERFACE_ATTRIBUTE void
+ptsan_glibc_initialize_globals(void (*libc_globals)(int)) {
+  __ptsan_init_ids();
+  initializeGlobals(libc_globals);
+}
+#endif
+
+#ifdef PTSAN_MUSL_INTERCEPTION
 static int callMain(int argc, char **argv, char **envp) {
   // Musl saved this raw envp before __libc_start_init. Reuse its startup ID,
   // not the current environ, which application constructors may have changed.
@@ -155,13 +179,30 @@ extern "C" SANITIZER_INTERFACE_ATTRIBUTE int __wrap___libc_start_main(
   return REAL(__libc_start_main)(callMain, argc, argv, init, fini, ldso_fini);
 }
 
-static void initializeStartupStrings() {
+#endif
+
+static void initializeStartupStrings(bool copy_vectors = false) {
   // Treat the initial argument/environment strings as one process-lifetime
   // object, asserting contiguity below. Perl computes its length across strings
   // and overwrites it for $0; both operations need a shared ID and bounds.
   // XXX: If it ever matters, we can add a cli arg to give each entry
   // its own bounds
   char **env = __environ;
+  if (copy_vectors) {
+    // A native dynamic loader retains the original argv/envp vectors. Give
+    // checked libc its own vectors without changing the shared string storage.
+    uptr env_count = 0;
+    while (env[env_count])
+      ++env_count;
+    uptr argv_bytes = (CapturedArgc + 1) * sizeof(char *);
+    uptr env_bytes = (env_count + 1) * sizeof(char *);
+    auto **argv_copy = (char **)MmapOrDie(argv_bytes, "PTSan argv");
+    auto **env_copy = (char **)MmapOrDie(env_bytes, "PTSan environ");
+    internal_memcpy(argv_copy, CapturedArgv, argv_bytes);
+    internal_memcpy(env_copy, env, env_bytes);
+    CapturedArgv = argv_copy;
+    env = env_copy;
+  }
   char *begin = CapturedArgc > 0 ? CapturedArgv[0] : env[0];
   uptr end = (uptr)begin;
   for (int i = 0; i < CapturedArgc; ++i) {
@@ -184,6 +225,7 @@ static void initializeStartupStrings() {
     env[i] = set_id(env[i], id);
   }
 
+#ifdef PTSAN_MUSL_INTERCEPTION
   // __init_libc already saved raw aliases of argv[0]. The short name points
   // inside the full name, so both must retain that string's ID. With no argv
   // entries musl instead uses AT_EXECFN (or an empty-string fallback).
@@ -197,18 +239,35 @@ static void initializeStartupStrings() {
   }
   __progname_full = set_id(__progname_full, nameID);
   __progname = set_id(__progname, nameID);
+#endif
 
   // Include the terminating null slot, even for an empty environment. Public
   // environ aliases this same variable, so both names see the tagged array.
   PTSanID arrayID = ptsan_get_next_global_id(env, (count + 1) * sizeof(char *));
   __environ = set_id(env, arrayID);
+#ifdef PTSAN_MUSL_INTERCEPTION
   InitialEnvironment = __environ;
+#endif
 }
 
-static void initializeAuxiliaryVector() {
+#ifdef PTSAN_GLIBC_INTERCEPTION
+// Shared startup borrows the existing startup-string policy. Return the raw
+// argv vector for main's entry ABI and the tagged environment for libc.
+extern "C" SANITIZER_INTERFACE_ATTRIBUTE char **
+ptsan_glibc_copy_arguments(int argc, char **argv, char **envp,
+                           char ***checked_envp) {
+  CapturedArgc = argc;
+  CapturedArgv = argv;
+  __environ = envp;
+  initializeStartupStrings(true);
+  *checked_envp = __environ;
+  return CapturedArgv;
+}
+#endif
+
+static size_t *initializeAuxiliaryVector(size_t *auxv) {
   // The kernel placed key/value pairs after envp's null slot. __init_libc
   // saved this array as a raw pointer; register the terminating pair too.
-  size_t *auxv = ptsan_musl_get_auxv();
   uptr count = 0;
   uptr phnum = 0;
   uptr phent = 0;
@@ -228,12 +287,14 @@ static void initializeAuxiliaryVector() {
     uptr size;
     switch (auxv[i]) {
     case AT_EXECFN:
+#ifdef PTSAN_MUSL_INTERCEPTION
       // With no argv[0], musl uses AT_EXECFN as the full program name.
       // Argument initialization already registered that backing string.
       if (ptr == clear_id(__progname_full)) {
         auxv[i + 1] = (size_t)copy_id(ptr, __progname_full);
         continue;
       }
+#endif
       [[fallthrough]];
     case AT_PLATFORM:
     case AT_BASE_PLATFORM:
@@ -252,12 +313,13 @@ static void initializeAuxiliaryVector() {
     auxv[i + 1] = (size_t)set_id(ptr, id);
   }
   PTSanID id = ptsan_get_next_global_id(auxv, (count + 2) * sizeof(size_t));
-  ptsan_musl_set_auxv(set_id(auxv, id));
+  return set_id(auxv, id);
 }
 
+#ifdef PTSAN_MUSL_INTERCEPTION
 static void initializeStartupMemory() {
   initializeStartupStrings();
-  initializeAuxiliaryVector();
+  ptsan_musl_set_auxv(initializeAuxiliaryVector(ptsan_musl_get_auxv()));
 }
 
 struct PhdrCallbackContext {
@@ -331,9 +393,163 @@ extern "C" __attribute__((visibility("hidden"))) void __libc_start_init() {
   }
 }
 
+#else
+// Preserve the allocation ID for child descriptors. Only the initial thread
+// needs a process-lifetime descriptor ID; its storage comes from native TLS.
+static THREADLOCAL void *GlibcSelf;
+static THREADLOCAL void *GlibcTLS;
+extern "C" void ptsan_register_tls(void (*)(), void (*)(), void (*)());
+static void initializeGlibcTLS() {}
+static void destroyGlibcTLS() {
+  if (GlibcTLS) {
+    ptsan_mark_ptr_freed(GlibcTLS, FREE_TY::NONE);
+    GlibcTLS = nullptr;
+  }
+}
+extern "C" SANITIZER_INTERFACE_ATTRIBUTE void *ptsan_glibc_self(uptr size) {
+  if (!GlibcSelf) {
+    void *self = __builtin_thread_pointer();
+    GlibcSelf = set_id(self, ptsan_get_next_global_id(self, size));
+  }
+  return GlibcSelf;
+}
+
+// dl-tls.o calls these internal aliases with a native loader lock. Restrict
+// metadata recovery to this known object; public application mutexes still
+// enter their checked implementation with the original pointer.
+extern "C" pthread_mutex_t _dl_load_tls_lock;
+static pthread_mutex_t *LoaderTLSLock;
+static pthread_mutex_t *loaderLockArgument(pthread_mutex_t *mutex) {
+  return mutex == &_dl_load_tls_lock ? LoaderTLSLock : mutex;
+}
+DECLARE_REAL(int, __pthread_mutex_lock, pthread_mutex_t *)
+DECLARE_REAL(int, __pthread_mutex_unlock, pthread_mutex_t *)
+extern "C" SANITIZER_INTERFACE_ATTRIBUTE int
+__wrap___pthread_mutex_lock(pthread_mutex_t *mutex) {
+  return REAL(__pthread_mutex_lock)(loaderLockArgument(mutex));
+}
+extern "C" SANITIZER_INTERFACE_ATTRIBUTE int
+__wrap___pthread_mutex_unlock(pthread_mutex_t *mutex) {
+  return REAL(__pthread_mutex_unlock)(loaderLockArgument(mutex));
+}
+
+DECLARE_REAL(int, __libc_start_main, int (*main)(int, char **, char **),
+             int argc, char **argv, void (*init)(), void (*fini)(),
+             void (*ldso_fini)(), void *stack_end)
+extern "C" SANITIZER_INTERFACE_ATTRIBUTE int
+__wrap___libc_start_main(int (*main)(int, char **, char **), int argc,
+                         char **argv, void (*init)(), void (*fini)(),
+                         void (*ldso_fini)(), void *stack_end) {
+  __ptsan_init_ids();
+  initializeGlobals();
+  CapturedArgc = argc;
+  CapturedArgv = argv;
+  ptsan_register_tls(initializeGlibcTLS, initializeGlibcTLS, destroyGlibcTLS);
+  if (ClStrictMode)
+    LoaderTLSLock = set_id(&_dl_load_tls_lock,
+                           ptsan_get_next_global_id(&_dl_load_tls_lock,
+                                                    sizeof(_dl_load_tls_lock)));
+  return REAL(__libc_start_main)(main, argc, argv, init, fini, ldso_fini,
+                                 stack_end);
+}
+
+DECLARE_REAL(void, __libc_init_first, int, char **, char **)
+extern "C" SANITIZER_INTERFACE_ATTRIBUTE void
+__wrap___libc_init_first(int argc, char **argv, char **envp) {
+  PTSanID id = ptsan_get_next_global_id(argv, (argc + 1) * sizeof(char *));
+  REAL(__libc_init_first)(argc, set_id(argv, id), envp);
+}
+
+extern "C" {
+extern const ElfW(Ehdr) * _dl_sysinfo_dso;
+extern const ElfW(Phdr) * _dl_phdr;
+extern const char *_dl_platform;
+extern ElfW(auxv_t) * _dl_auxv;
+}
+static void initializeGlibcVDSO() {
+  const auto *header = _dl_sysinfo_dso;
+  if (!header)
+    return;
+  const auto *phdr = (const ElfW(Phdr) *)((uptr)header + header->e_phoff);
+  uptr size = sizeof(*header);
+  for (unsigned i = 0; i < header->e_phnum; ++i)
+    if (phdr[i].p_type == PT_LOAD)
+      size = Max(size, (uptr)(phdr[i].p_vaddr + phdr[i].p_memsz));
+  _dl_sysinfo_dso =
+      set_id(header, ptsan_get_next_global_id((void *)header, size));
+}
+
+static void initializeGlibcStartupMemory() {
+  initializeStartupStrings();
+  initializeGlibcVDSO();
+  auto *auxv = _dl_auxv;
+  _dl_auxv = (ElfW(auxv_t) *)initializeAuxiliaryVector((size_t *)auxv);
+  for (; auxv->a_type != AT_NULL; ++auxv) {
+    switch (auxv->a_type) {
+    case AT_PHDR:
+      _dl_phdr = (const ElfW(Phdr) *)auxv->a_un.a_val;
+      break;
+    case AT_PLATFORM:
+      _dl_platform = (const char *)auxv->a_un.a_val;
+      break;
+    case AT_SYSINFO_EHDR:
+      auxv->a_un.a_val = (uptr)_dl_sysinfo_dso;
+      break;
+    }
+  }
+}
+
+// Supplied by the strict dl-support overlay; non-strict builds omit it.
+extern "C" void ptsan_glibc_init_main_thread() SANITIZER_WEAK_ATTRIBUTE;
+
+// Static glibc calls this after establishing TLS and before libc constructors.
+// Keep the earlier bootstrap objects native; initialize the shared runtime
+// here.
+DECLARE_REAL(void, __libc_early_init, bool initial)
+extern "C" SANITIZER_INTERFACE_ATTRIBUTE void
+__wrap___libc_early_init(bool initial) {
+  PTSanThread::InitTLS();
+  __ptsan_init();
+  // Replace the native TLS image's locale alias with its instrumented one,
+  // just as the musl initialization path does.
+  if (ClStrictMode) {
+    CHECK(ptsan_glibc_init_main_thread);
+    ptsan_glibc_init_main_thread();
+    uselocale(LC_GLOBAL_LOCALE);
+    initializeGlibcStartupMemory();
+  }
+  __ptsan_finish_instrumented_libc_init();
+  REAL(__libc_early_init)(initial);
+}
+
+// glibc's cancellation support pulls in native libgcc unwinding. Its CRT frame
+// registry owns raw allocations, just like the runtime's own native metadata.
+DECLARE_REAL(void, __register_frame_info, const void *begin, void *object)
+DECLARE_REAL(void *, __deregister_frame_info, const void *begin)
+extern "C" SANITIZER_INTERFACE_ATTRIBUTE void
+__wrap___register_frame_info(const void *begin, void *object) {
+  InLibcGuard guard;
+  REAL(__register_frame_info)(begin, object);
+}
+extern "C" SANITIZER_INTERFACE_ATTRIBUTE void *
+__wrap___deregister_frame_info(const void *begin) {
+  InLibcGuard guard;
+  return REAL(__deregister_frame_info)(begin);
+}
+#endif
+
 static bool bypassAllocatorMetadata() {
   // Do not touch the TLS counter before musl has initialized TLS.
   return !ptsan_initialized || ptsan_init_is_running || ptsan_in_libc;
+}
+
+static void *allocatorResult(void *ptr) {
+#ifdef PTSAN_MUSL_INTERCEPTION
+  // Musl returns an alias into its tagged backing mapping; glibc is native.
+  return clear_id(ptr);
+#else
+  return ptr;
+#endif
 }
 
 static void *tagAllocation(void *ptr, uptr size, uptr alignment) {
@@ -343,13 +559,24 @@ static void *tagAllocation(void *ptr, uptr size, uptr alignment) {
 
   // Keep the backing mapping's ID alive for allocator metadata. Callers get
   // a separate ID covering only the allocation returned by malloc.
-  return tag_with_next_id(clear_id(ptr), size, FREE_TY::MALLOC, alignment);
+  return tag_with_next_id(allocatorResult(ptr), size, FREE_TY::MALLOC,
+                          alignment);
 }
 
 static void checkMemoryRange(const void *ptr, uptr size, const char *kind) {
   // Metadata is ready before musl startup, in both strict and non-strict modes.
   // These checks do not depend on the later libc-dependent runtime setup.
   check_range_and_report(0, ptr, size, kind);
+}
+
+template <typename T> static T *allocatorArgument(T *ptr) {
+#ifdef PTSAN_GLIBC_INTERCEPTION
+  // The initial glibc allocator is native. Musl's no-checks allocator instead
+  // consumes encoded pointers and propagates their IDs internally.
+  return clear_id(ptr);
+#else
+  return ptr;
+#endif
 }
 
 typedef void *(*MallocExecutor)(uptr);
@@ -402,17 +629,37 @@ extern "C" SANITIZER_INTERFACE_ATTRIBUTE void *__wrap___libc_calloc(uptr nmemb,
   return wrapCalloc(nmemb, size, REAL(__libc_calloc));
 }
 
-extern "C" SANITIZER_INTERFACE_ATTRIBUTE void *
-__wrap_aligned_alloc(uptr alignment, uptr size) {
+static void *wrapAlignedAlloc(uptr alignment, uptr size,
+                              void *(*executor)(uptr, uptr)) {
   if (bypassAllocatorMetadata()) {
-    return REAL(aligned_alloc)(alignment, size);
+    return executor(alignment, size);
   }
 
   u32 old_in_libc = ptsan_in_libc++;
-  void *ptr = REAL(aligned_alloc)(alignment, size);
+  void *ptr = executor(alignment, size);
   ptsan_in_libc = old_in_libc;
+  // Glibc memalign rounds non-power-of-two requests upward.
+  if (ptr)
+    alignment = RoundUpToPowerOfTwo(Max(alignment, uptr(1)));
   return tagAllocation(ptr, size, alignment);
 }
+
+extern "C" SANITIZER_INTERFACE_ATTRIBUTE void *
+__wrap_aligned_alloc(uptr alignment, uptr size) {
+  return wrapAlignedAlloc(alignment, size, REAL(aligned_alloc));
+}
+
+#ifdef PTSAN_GLIBC_INTERCEPTION
+extern "C" SANITIZER_INTERFACE_ATTRIBUTE void *__wrap_memalign(uptr alignment,
+                                                               uptr size) {
+  return wrapAlignedAlloc(alignment, size, REAL(memalign));
+}
+
+extern "C" SANITIZER_INTERFACE_ATTRIBUTE void *
+__wrap___libc_memalign(uptr alignment, uptr size) {
+  return wrapAlignedAlloc(alignment, size, REAL(__libc_memalign));
+}
+#endif
 
 extern "C" SANITIZER_INTERFACE_ATTRIBUTE int
 __wrap_posix_memalign(void **result, uptr alignment, uptr size) {
@@ -424,7 +671,7 @@ __wrap_posix_memalign(void **result, uptr alignment, uptr size) {
 
   u32 old_in_libc = ptsan_in_libc++;
   // Musl is instrumented: preserve the caller's ID for its output-slot write.
-  int error = REAL(posix_memalign)(result, alignment, size);
+  int error = REAL(posix_memalign)(allocatorArgument(result), alignment, size);
   ptsan_in_libc = old_in_libc;
   if (error) {
     return error;
@@ -444,7 +691,7 @@ __wrap_malloc_usable_size(void *ptr) {
 
   ptsan_validate_allocation(ptr, FREE_TY::MALLOC);
   u32 old_in_libc = ptsan_in_libc++;
-  uptr size = REAL(malloc_usable_size)(ptr);
+  uptr size = REAL(malloc_usable_size)(allocatorArgument(ptr));
   ptsan_in_libc = old_in_libc;
   return size;
 }
@@ -458,9 +705,9 @@ static void *wrapRealloc(void *ptr, uptr size, ReallocExecutor executor) {
 
   ptsan_validate_allocation(ptr, FREE_TY::MALLOC);
   u32 old_in_libc = ptsan_in_libc++;
-  void *new_ptr = executor(ptr, size);
+  void *new_ptr = executor(allocatorArgument(ptr), size);
   ptsan_in_libc = old_in_libc;
-  return tag_realloc(clear_id(new_ptr), ptr, size);
+  return tag_realloc(allocatorResult(new_ptr), ptr, size);
 }
 
 extern "C" SANITIZER_INTERFACE_ATTRIBUTE void *__wrap_realloc(void *ptr,
@@ -486,7 +733,7 @@ static void wrapFree(void *ptr, FreeExecutor executor) {
   // Do not recycle the decode bias while musl still consumes this encoding.
   ptsan_validate_allocation(ptr, FREE_TY::MALLOC);
   u32 old_in_libc = ptsan_in_libc++;
-  executor(ptr);
+  executor(allocatorArgument(ptr));
   ptsan_in_libc = old_in_libc;
   ptsan_mark_ptr_freed(ptr, FREE_TY::MALLOC);
 }
@@ -499,12 +746,14 @@ extern "C" SANITIZER_INTERFACE_ATTRIBUTE void __wrap___libc_free(void *ptr) {
   wrapFree(ptr, REAL(__libc_free));
 }
 
+#ifdef PTSAN_MUSL_INTERCEPTION
 extern "C" SANITIZER_INTERFACE_ATTRIBUTE int __wrap_munmap(void *address,
                                                            uptr size) {
   // The syscall handler validates and retires metadata only after Linux
   // accepts the request, so failed calls retain their normal errno behavior.
   return REAL(munmap)(address, size);
 }
+#endif
 
 using LongjmpFunction = NORETURN void (*)(jmp_buf, int);
 
@@ -546,9 +795,10 @@ extern "C" SANITIZER_INTERFACE_ATTRIBUTE int
 __wrap___sigjmp_save(sigjmp_buf environment, int save_mask) {
   // Glibc's setjmp assembly also passes a raw buffer to its C tail. The
   // bootstrap cancellation buffer has space only for registers and this flag.
-  environment->__mask_was_saved = save_mask &&
-      internal_sigprocmask(SIG_BLOCK, nullptr,
-          (__sanitizer_sigset_t *)&environment->__saved_mask) == 0;
+  environment->__mask_was_saved =
+      save_mask && internal_sigprocmask(
+                       SIG_BLOCK, nullptr,
+                       (__sanitizer_sigset_t *)&environment->__saved_mask) == 0;
   return 0;
 }
 #endif
@@ -658,8 +908,8 @@ __wrap_memcmp(const void *left, const void *right, uptr size) {
 }
 
 // Clang can lower equality-only memcmp calls to glibc's bcmp entry point.
-extern "C" SANITIZER_INTERFACE_ATTRIBUTE int
-__wrap_bcmp(const void *, const void *, uptr)
+extern "C" SANITIZER_INTERFACE_ATTRIBUTE int __wrap_bcmp(const void *,
+                                                         const void *, uptr)
     __attribute__((alias("__wrap_memcmp")));
 
 #ifdef PTSAN_GLIBC_INTERCEPTION
@@ -852,13 +1102,15 @@ __wrap___memcpy_chk(void *dest, const void *source, uptr size, uptr dest_size) {
 }
 
 extern "C" SANITIZER_INTERFACE_ATTRIBUTE void *
-__wrap___memmove_chk(void *dest, const void *source, uptr size, uptr dest_size) {
+__wrap___memmove_chk(void *dest, const void *source, uptr size,
+                     uptr dest_size) {
   checkFortifySize(size, dest_size);
   return __wrap_memmove(dest, source, size);
 }
 
 extern "C" SANITIZER_INTERFACE_ATTRIBUTE void *
-__wrap___mempcpy_chk(void *dest, const void *source, uptr size, uptr dest_size) {
+__wrap___mempcpy_chk(void *dest, const void *source, uptr size,
+                     uptr dest_size) {
   checkFortifySize(size, dest_size);
   return __wrap_mempcpy(dest, source, size);
 }
@@ -912,16 +1164,16 @@ __wrap_strspn(const char *source, const char *accept) {
   return wrapStringSpan(source, accept, false);
 }
 
-extern "C" SANITIZER_INTERFACE_ATTRIBUTE uptr
-__wrap_strnlen(const char *source, uptr size) {
+extern "C" SANITIZER_INTERFACE_ATTRIBUTE uptr __wrap_strnlen(const char *source,
+                                                             uptr size) {
   return find_bounded_character(source, '\0', size);
 }
 
-extern "C" SANITIZER_INTERFACE_ATTRIBUTE char *
-__wrap_strchr(const char *source, int character) {
+extern "C" SANITIZER_INTERFACE_ATTRIBUTE char *__wrap_strchr(const char *source,
+                                                             int character) {
   char *result = wrapStrchrnul(source, character);
-  return (unsigned char)*clear_id(result) == (unsigned char)character
-             ? result : nullptr;
+  return (unsigned char)*clear_id(result) == (unsigned char)character ? result
+                                                                      : nullptr;
 }
 
 DECLARE_REAL(void *, memrchr, const void *source, int character, uptr size)
@@ -941,6 +1193,133 @@ extern "C" SANITIZER_INTERFACE_ATTRIBUTE void *
 __wrap_rawmemchr(const void *source, int character) {
   const uptr offset = find_bounded_character(source, character, UINT64_MAX);
   return copy_id((char *)clear_id(source) + offset, source);
+}
+
+// Only get_cached_stack borrows a DTV from checked C. Retire its temporary
+// metadata before the native initializer can resize or replace the allocation.
+extern "C" void *ptsan_glibc_dtv_bounds(void *,
+                                        uptr *) SANITIZER_WEAK_ATTRIBUTE;
+static THREADLOCAL void *BorrowedDTV;
+extern "C" SANITIZER_INTERFACE_ATTRIBUTE void *
+ptsan_glibc_borrow_dtv(void *memory) {
+  CHECK(!BorrowedDTV);
+  CHECK(ptsan_glibc_dtv_bounds);
+  uptr size;
+  void *base = ptsan_glibc_dtv_bounds(memory, &size);
+  PTSanID id = ptsan_get_next_nonstack_id(base, size, FREE_TY::NONE, 1);
+  BorrowedDTV = set_id(base, id);
+  return set_id(memory, id);
+}
+
+DECLARE_REAL(void *, _dl_allocate_tls_init, void *, bool)
+extern "C" SANITIZER_INTERFACE_ATTRIBUTE void *
+__wrap__dl_allocate_tls_init(void *memory, bool main_thread) {
+  // The initial call installs our own TLS image, overwriting TLS guards.
+  if (main_thread)
+    return REAL(_dl_allocate_tls_init)(memory, true);
+  if (BorrowedDTV) {
+    ptsan_mark_ptr_freed(BorrowedDTV, FREE_TY::NONE);
+    BorrowedDTV = nullptr;
+  }
+  InLibcGuard guard;
+  return REAL(_dl_allocate_tls_init)(clear_id(memory), main_thread);
+}
+
+// Checked loader traversal passes an encoded map to the native TLS lookup.
+DECLARE_REAL(void *, _dl_tls_get_addr_soft, void *)
+extern "C" uptr ptsan_glibc_tls_size(void *) SANITIZER_WEAK_ATTRIBUTE;
+extern "C" SANITIZER_INTERFACE_ATTRIBUTE void *
+__wrap__dl_tls_get_addr_soft(void *map) {
+  CHECK(ptsan_glibc_tls_size);
+  const uptr size = ptsan_glibc_tls_size(map);
+  void *memory = REAL(_dl_tls_get_addr_soft)(clear_id(map));
+  if (!memory)
+    return nullptr;
+  // This static build has one TLS module. Retire its borrowed view at thread
+  // exit, including when glibc retains the underlying stack in its cache.
+  if (!GlibcTLS)
+    GlibcTLS = set_id(
+        memory, ptsan_get_next_nonstack_id(memory, size, FREE_TY::NONE, 1));
+  CHECK_EQ(get_addr(GlibcTLS), (uptr)memory);
+  CHECK_EQ(ptsan_bounds[get_id(GlibcTLS)].span, size);
+  return GlibcTLS;
+}
+
+// dl-tls.o remains native. Its DTV allocations and frees must keep the
+// runtime's raw allocator representation, including after process startup.
+DECLARE_REAL(void *, _dl_allocate_tls, void *)
+extern "C" SANITIZER_INTERFACE_ATTRIBUTE void *
+__wrap__dl_allocate_tls(void *memory) {
+  InLibcGuard guard;
+  return REAL(_dl_allocate_tls)(clear_id(memory));
+}
+DECLARE_REAL(void, _dl_deallocate_tls, void *, bool)
+extern "C" SANITIZER_INTERFACE_ATTRIBUTE void
+__wrap__dl_deallocate_tls(void *memory, bool free_memory) {
+  InLibcGuard guard;
+  REAL(_dl_deallocate_tls)(clear_id(memory), free_memory);
+}
+
+static int glibcThreadStart(void *arg) {
+  auto *thread = (PTSanThread *)arg;
+  SetCurrentThread(thread);
+  PTSanThread::InitTLS();
+  if (ClStrictMode)
+    uselocale(LC_GLOBAL_LOCALE);
+  // glibc's start_thread normally exits through the shared SYS_exit handler.
+  const int result = thread->ThreadStartC11();
+  FinishInstrumentedLibcThread();
+  return result;
+}
+
+DECLARE_REAL(int, __clone_internal, struct clone_args *, int (*)(void *),
+             void *)
+extern "C" SANITIZER_INTERFACE_ATTRIBUTE int
+__wrap___clone_internal(struct clone_args *args, int (*callback)(void *),
+                        void *arg) {
+  checkMemoryRange(args, sizeof(*args), "read");
+  struct clone_args raw = *clear_id(args);
+  const uptr pthread_flags = CLONE_VM | CLONE_FS | CLONE_FILES | CLONE_SYSVSEM |
+                             CLONE_SIGHAND | CLONE_THREAD | CLONE_SETTLS |
+                             CLONE_PARENT_SETTID | CLONE_CHILD_CLEARTID;
+  CHECK_EQ(raw.flags, pthread_flags);
+  checkMemoryRange((void *)raw.stack, raw.stack_size, "write");
+  checkMemoryRange((void *)raw.parent_tid, sizeof(int), "write");
+  checkMemoryRange((void *)raw.child_tid, sizeof(int), "write");
+  raw.stack = (uptr)clear_id((void *)raw.stack);
+  raw.parent_tid = (uptr)clear_id((void *)raw.parent_tid);
+  raw.child_tid = (uptr)clear_id((void *)raw.child_tid);
+  raw.pidfd = (uptr)clear_id((void *)raw.pidfd);
+  // x86-64's native TLS access uses the TCB pointers at FS:0 and FS:16.
+  // glibc initialized these from pd, which may point into a tagged user stack.
+  struct TCBHead {
+    void *tcb, *dtv, *self;
+  };
+  auto *tcb = (TCBHead *)raw.tls;
+  checkMemoryRange(tcb, sizeof(*tcb), "write");
+  tcb = clear_id(tcb);
+  tcb->tcb = clear_id(tcb->tcb);
+  tcb->self = clear_id(tcb->self);
+  raw.tls = (uptr)tcb;
+  const uptr selfOffset = (uptr)&GlibcSelf - (uptr)__builtin_thread_pointer();
+  *(void **)((uptr)tcb + selfOffset) = arg;
+  auto *thread =
+      PTSanThread::Create(reinterpret_cast<thread_callback_t>(callback), arg);
+  int result = REAL(__clone_internal)(&raw, glibcThreadStart, thread);
+  if (result < 0)
+    thread->Release();
+  return result;
+}
+
+// libgcc lazily allocates its frame index here, after CRT registration.
+// Keep only that native allocation scope raw; unwinding later calls back into
+// instrumented glibc and application cleanup handlers.
+DECLARE_REAL(const void *, _Unwind_Find_FDE, const void *, void *)
+extern "C" SANITIZER_INTERFACE_ATTRIBUTE const void *
+__wrap__Unwind_Find_FDE(const void *pc, void *bases) {
+  checkMemoryRange(bases, 3 * sizeof(void *), "write");
+  InLibcGuard guard;
+  return REAL(_Unwind_Find_FDE)(pc, clear_id(bases));
 }
 
 // Public glibc longjmp keeps the environment tagged through C cleanup and
@@ -1033,11 +1412,10 @@ __wrap_wcsrchr(const wchar_t *source, wchar_t character) {
 
 extern "C" SANITIZER_INTERFACE_ATTRIBUTE wchar_t *
 __wrap_wmemchr(const wchar_t *source, wchar_t character, uptr size) {
-  const uptr offset = find_matching_element(source, size, [=](wchar_t value) {
-    return value == character;
-  });
+  const uptr offset = find_matching_element(
+      source, size, [=](wchar_t value) { return value == character; });
   return offset == size ? nullptr
-      : copy_id((wchar_t *)clear_id(source) + offset, source);
+                        : copy_id((wchar_t *)clear_id(source) + offset, source);
 }
 
 extern "C" SANITIZER_INTERFACE_ATTRIBUTE int
@@ -1096,7 +1474,7 @@ static uptr wrapMpn(Function function, uptr *dest, const uptr *source,
   return function(clear_id(dest), clear_id(source), count, value);
 }
 
-#define MPN_SCALAR(name, type)                                               \
+#define MPN_SCALAR(name, type)                                                 \
   DECLARE_REAL(uptr, name, uptr *, const uptr *, sptr, type)                   \
   extern "C" SANITIZER_INTERFACE_ATTRIBUTE uptr __wrap_##name(                 \
       uptr *dest, const uptr *source, sptr count, type value) {                \
@@ -1109,14 +1487,14 @@ MPN_SCALAR(__mpn_addmul_1, uptr)
 MPN_SCALAR(__mpn_submul_1, uptr)
 #undef MPN_SCALAR
 
-#define MPN_PAIR(name)                                                       \
+#define MPN_PAIR(name)                                                         \
   DECLARE_REAL(uptr, name, uptr *, const uptr *, const uptr *, sptr)           \
   extern "C" SANITIZER_INTERFACE_ATTRIBUTE uptr __wrap_##name(                 \
       uptr *dest, const uptr *left, const uptr *right, sptr count) {           \
-    const uptr size = mpnBytes(count);                                       \
-    checkMemoryRange(dest, size, "write");                                   \
-    checkMemoryRange(left, size, "read");                                    \
-    checkMemoryRange(right, size, "read");                                   \
+    const uptr size = mpnBytes(count);                                         \
+    checkMemoryRange(dest, size, "write");                                     \
+    checkMemoryRange(left, size, "read");                                      \
+    checkMemoryRange(right, size, "read");                                     \
     return REAL(name)(clear_id(dest), clear_id(left), clear_id(right), count); \
   }
 MPN_PAIR(__mpn_add_n)
@@ -1124,7 +1502,7 @@ MPN_PAIR(__mpn_sub_n)
 #undef MPN_PAIR
 
 // Static glibc also calls these names internally; share the same boundaries.
-#define STRING_ALIAS(name, target)                                           \
+#define STRING_ALIAS(name, target)                                             \
   extern "C" SANITIZER_INTERFACE_ATTRIBUTE __typeof(__wrap_##target)           \
       __wrap_##name __attribute__((alias("__wrap_" #target)));
 STRING_ALIAS(__mempcpy, mempcpy)
@@ -1152,6 +1530,7 @@ extern "C" SANITIZER_INTERFACE_ATTRIBUTE pid_t __wrap_vfork() {
   internal__exit(1);
 }
 
+#ifdef PTSAN_MUSL_INTERCEPTION
 extern "C" SANITIZER_INTERFACE_ATTRIBUTE int
 __wrap___clone(int (*callback)(void *), void *stack, int flags, void *arg,
                ...) {
@@ -1247,7 +1626,7 @@ __wrap___unmapself(void *base, uptr size) {
   // Detached threads unmap their own stack and exit directly in assembly.
   // There is no return path on which to retire the backing allocation's ID.
   // This blocks singals permanently for this thread -- until its final exit
-  FinishMuslThread();
+  FinishInstrumentedLibcThread();
   // Decode before retirement makes that ID available to another thread.
   void *raw = clear_id(base);
   ptsan_retire_mmap_if_exact_direct(base, size);
@@ -1337,3 +1716,5 @@ __wrap_pthread_create(void *thread, void *attr, void *(*callback)(void *),
   // names so pthread and C11 callers share the same initialization.
   return __wrap___pthread_create(thread, attr, callback, arg);
 }
+
+#endif // PTSAN_MUSL_INTERCEPTION
