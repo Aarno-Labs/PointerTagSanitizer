@@ -1,0 +1,9 @@
+# REQUIRES: glibc-shared
+# RUN: %glibc_cc %S/dynamic.c -o %t.o
+# RUN: %glibc_link %t.o -o %t %glibc_libs
+# RUN: %glibc_cc -fPIC %S/Inputs/dynamic-late.c -o %t.late.o
+# RUN: %glibc_clang -shared -nostdlib %t.late.o -o %t.late.so
+# RUN: not --crash env PTSAN_PROBE=present %run %t dlopen %t.late.so 2>&1 | FileCheck %s
+
+# CHECK: dynamic-glibc-ok
+# CHECK-NEXT: dlopen-start

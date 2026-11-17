@@ -1,0 +1,4 @@
+# REQUIRES: glibc-static
+# RUN: %glibc_cc %S/../setjmp_cleanup.c -o %t.o
+# RUN: %glibc_link %t.o -o %t %glibc_libs
+# RUN: %run %t

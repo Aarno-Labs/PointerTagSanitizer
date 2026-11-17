@@ -1,0 +1,4 @@
+# REQUIRES: glibc-instrumented
+# RUN: %glibc_cxx %S/../cxx_destructor_exception.cpp -o %t.o
+# RUN: %glibcxx_link %t.o -o %t %glibcxx_libs
+# RUN: %run %t

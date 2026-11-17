@@ -1,0 +1,10 @@
+# REQUIRES: glibc-static
+# REQUIRES: glibc-strict
+# RUN: %glibc_cc -DSTRICT %S/../Musl/signal_context_oob.c -o %t.o
+# RUN: %glibc_link %t.o -o %t %glibc_libs
+# RUN: not %run %t i 2>&1 | FileCheck %s --check-prefix=BAD
+# RUN: not %run %t c 2>&1 | FileCheck %s --check-prefix=BAD
+# RUN: not %run %t s 2>&1 | FileCheck %s --check-prefix=BAD
+# RUN: not %run %t u 2>&1 | FileCheck %s --check-prefix=BAD
+
+# BAD: Found bad

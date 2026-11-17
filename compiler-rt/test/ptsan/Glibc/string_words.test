@@ -1,0 +1,24 @@
+# REQUIRES: glibc-static
+# RUN: %glibc_cc -fno-builtin %S/../Musl/string_word_scanners.c -o %t.o
+# RUN: %glibc_link %t.o -o %t %glibc_libs
+# RUN: %run %t good
+# RUN: not %run %t bad-strlen 2>&1 | FileCheck %s --check-prefix=BAD
+# RUN: not %run %t bad-stpcpy-source 2>&1 | FileCheck %s --check-prefix=BAD
+# RUN: not %run %t bad-strcpy-dest 2>&1 | FileCheck %s --check-prefix=BAD
+# RUN: not %run %t bad-strchrnul 2>&1 | FileCheck %s --check-prefix=BAD
+# RUN: not %run %t bad-strchr 2>&1 | FileCheck %s --check-prefix=BAD
+# RUN: not %run %t bad-strlcpy-source 2>&1 | FileCheck %s --check-prefix=BAD
+# RUN: not %run %t bad-strlcpy-dest 2>&1 | FileCheck %s --check-prefix=BAD
+# RUN: not %run %t bad-memchr 2>&1 | FileCheck %s --check-prefix=BAD
+# RUN: not %run %t bad-memccpy-source 2>&1 | FileCheck %s --check-prefix=BAD
+# RUN: not %run %t bad-memccpy-dest 2>&1 | FileCheck %s --check-prefix=BAD
+# RUN: not %run %t bad-stpncpy-source 2>&1 | FileCheck %s --check-prefix=BAD
+# RUN: not %run %t bad-strncpy-dest 2>&1 | FileCheck %s --check-prefix=BAD
+# RUN: not %run %t bad-memcmp-left 2>&1 | FileCheck %s --check-prefix=BAD
+# RUN: not %run %t bad-memcmp-right 2>&1 | FileCheck %s --check-prefix=BAD
+# RUN: not %run %t bad-strcmp-left 2>&1 | FileCheck %s --check-prefix=BAD
+# RUN: not %run %t bad-strcmp-right 2>&1 | FileCheck %s --check-prefix=BAD
+# RUN: not %run %t bad-strncmp-left 2>&1 | FileCheck %s --check-prefix=BAD
+# RUN: not %run %t bad-strncmp-right 2>&1 | FileCheck %s --check-prefix=BAD
+
+# BAD: Found bad

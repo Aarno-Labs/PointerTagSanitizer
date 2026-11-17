@@ -1,0 +1,5 @@
+# REQUIRES: glibc-instrumented
+# RUN: %glibc_cc %S/../pthread_cleanup_cancel.c -o %t.o
+# RUN: %glibc_link %t.o -o %t %glibc_libs
+# RUN: timeout 30 %run %t
+# RUN: timeout 30 %run %t read

@@ -1,0 +1,7 @@
+# XFAIL: *
+# REQUIRES: glibc-shared
+# RUN: %glibc_cc %S/dynamic.c -o %t.o
+# RUN: %glibc_link %t.o -o %t %glibc_libs
+# RUN: %glibc_cc -fPIC %S/Inputs/dynamic-late.c -o %t.late.o
+# RUN: %glibc_clang -shared -nostdlib %t.late.o -o %t.late.so
+# RUN: env PTSAN_PROBE=present %run %t dlopen %t.late.so

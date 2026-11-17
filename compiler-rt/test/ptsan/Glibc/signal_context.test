@@ -1,0 +1,5 @@
+# REQUIRES: glibc-strict
+# RUN: %glibc_cc -DSTRICT %S/../Musl/signal_context_strict.c -o %t.o
+# RUN: %glibc_link %t.o -o %t %glibc_libs
+# RUN: %run %t
+# RUN: %run %t info

@@ -59,6 +59,7 @@ config.substitutions.append(("%ptsan_target_triple", config.target_triple))
 config.suffixes = [".c", ".cpp", ".S"]
 config.excludes.add('ManualTests')
 config.excludes.add('Musl')
+config.excludes.add('Glibc')
 config.excludes.add('Inputs')
 config.excludes.add('lib')
 

@@ -1,0 +1,8 @@
+# REQUIRES: glibc-instrumented
+# RUN: %glibc_cc -mllvm -ptsan-no-stack-id-fast-path %S/threads.c -o %t.o
+# RUN: %glibc_link %t.o -o %t %glibc_libs
+# RUN: timeout 30 %run %t return
+# RUN: timeout 30 %run %t exit
+# RUN: timeout 30 %run %t detach
+# RUN: timeout 30 %run %t cancel
+# RUN: timeout 30 %run %t arena

@@ -65,3 +65,33 @@ if(LLVM_ENABLE_PTSAN_DEPENDENCIES AND LLVM_INCLUDE_RUNTIMES AND
     EXCLUDE_FROM_CHECK_ALL
     DEPENDS ${SANITIZER_COMMON_LIT_TEST_DEPS} ptsan-musl-cxx)
 endif()
+
+# Like the musl suite, this is opt-in and never falls back to the host libc.
+if(LLVM_ENABLE_PTSAN_DEPENDENCIES AND LLVM_INCLUDE_RUNTIMES AND
+   (PTSAN_BUILD_GLIBC OR PTSAN_GLIBC_SOURCE_DIR) AND
+   NOT COMPILER_RT_STANDALONE_BUILD AND NOT LLVM_RUNTIMES_BUILD)
+  # Match the default modes before the dependency targets are defined later in
+  # the LLVM configure. An explicit cache value selects the same subset in both.
+  if(NOT DEFINED PTSAN_GLIBC_MODES)
+    set(PTSAN_GLIBC_MODES strict id32-strict id32-strict-shared)
+  endif()
+  set(PTSAN_GLIBC_TEST_COMPILER "$<TARGET_FILE:clang>")
+  set(PTSAN_GLIBC_TESTSUITES)
+  foreach(PTSAN_GLIBC_TEST_MODE plain ${PTSAN_GLIBC_MODES})
+    set(PTSAN_GLIBC_TEST_CONFIG_DIR
+      "${CMAKE_CURRENT_BINARY_DIR}/Glibc-${PTSAN_GLIBC_TEST_MODE}")
+    set(PTSAN_GLIBC_TEST_CONFIG
+      "${LLVM_RUNTIME_OUTPUT_INTDIR}/ptsan-glibc-${PTSAN_GLIBC_TEST_MODE}")
+    configure_lit_site_cfg(
+      ${CMAKE_CURRENT_SOURCE_DIR}/Glibc/lit.site.cfg.py.in
+      ${PTSAN_GLIBC_TEST_CONFIG_DIR}/lit.site.cfg.py.in)
+    file(GENERATE OUTPUT ${PTSAN_GLIBC_TEST_CONFIG_DIR}/lit.site.cfg.py
+      INPUT ${PTSAN_GLIBC_TEST_CONFIG_DIR}/lit.site.cfg.py.in)
+    list(APPEND PTSAN_GLIBC_TESTSUITES "${PTSAN_GLIBC_TEST_CONFIG_DIR}")
+  endforeach()
+  add_lit_testsuite(check-ptsan-glibc
+    "Running the Pointer Tag Sanitizer tests with instrumented glibc"
+    ${PTSAN_GLIBC_TESTSUITES}
+    EXCLUDE_FROM_CHECK_ALL
+    DEPENDS ${SANITIZER_COMMON_LIT_TEST_DEPS} ptsan-glibc)
+endif()

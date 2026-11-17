@@ -1,0 +1,10 @@
+# REQUIRES: glibc-static
+# RUN: %glibc_cc %S/../Musl/fork.c -o %t.o
+# RUN: %glibc_link %t.o -o %t %glibc_libs
+# RUN: timeout 30 %run %t fork
+# RUN: timeout 30 %run %t underscore-fork
+# RUN: timeout 30 %run %t syscall-fork
+# RUN: timeout 30 %run %t clone-child-tid
+# RUN: not timeout 30 %run %t bad-child-tid 2>&1 | FileCheck %s --check-prefix=BAD
+
+# BAD: Found bad

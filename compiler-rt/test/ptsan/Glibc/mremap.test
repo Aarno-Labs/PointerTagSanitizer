@@ -1,0 +1,16 @@
+# REQUIRES: glibc-static
+# RUN: %glibc_cc %S/../Musl/mremap.c -o %t.o
+# RUN: %glibc_link %t.o -o %t %glibc_libs
+# RUN: %run %t libc-shrink
+# RUN: %run %t syscall-shrink
+# RUN: %run %t libc-grow
+# RUN: %run %t syscall-grow
+# RUN: %run %t libc-move
+# RUN: %run %t syscall-move
+# RUN: %run %t libc-failed
+# RUN: %run %t syscall-failed
+# RUN: %run %t realloc
+# RUN: not %run %t libc-stale 2>&1 | FileCheck %s --check-prefix=BAD
+# RUN: not %run %t syscall-stale 2>&1 | FileCheck %s --check-prefix=BAD
+
+# BAD: Found bad

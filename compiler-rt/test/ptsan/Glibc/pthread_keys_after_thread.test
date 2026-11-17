@@ -1,0 +1,4 @@
+# REQUIRES: glibc-instrumented
+# RUN: %glibc_cc -DREPEAT_TLS_DTOR %S/../Musl/pthread_keys_after_thread.c -o %t.o
+# RUN: %glibc_link %t.o -o %t %glibc_libs
+# RUN: timeout 30 %run %t

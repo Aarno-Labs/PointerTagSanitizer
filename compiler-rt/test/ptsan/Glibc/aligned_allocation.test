@@ -1,0 +1,11 @@
+# REQUIRES: glibc-static
+# RUN: %glibc_cc %S/../Musl/aligned_allocation.c -o %t.o
+# RUN: %glibc_link %t.o -o %t %glibc_libs
+# RUN: %run %t posix
+# RUN: %run %t aligned
+# RUN: %run %t memalign
+# RUN: not %run %t posix oob 2>&1 | FileCheck %s --check-prefix=BAD
+# RUN: not %run %t aligned oob 2>&1 | FileCheck %s --check-prefix=BAD
+# RUN: not %run %t memalign oob 2>&1 | FileCheck %s --check-prefix=BAD
+
+# BAD: Found bad
