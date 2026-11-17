@@ -18,7 +18,7 @@
 #include "ptsan_constants.h"
 #include "ptsan_bounds.h"
 #include "ptsan_origins.h"
-#include "ptsan_musl_interception.h"
+#include "ptsan_instrumented_libc_interception.h"
 
 #include <stddef.h>
 

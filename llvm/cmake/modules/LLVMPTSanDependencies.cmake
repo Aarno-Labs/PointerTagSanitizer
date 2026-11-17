@@ -56,9 +56,9 @@ set(ptsan_config_header "\
 # Generate configs for both layouts from the same options. The musl toolchain
 # templates are completed after Clang is built and can locate GCC's libraries.
 function(ptsan_generate_config name content)
-  cmake_parse_arguments(ARG "MUSL_TOOLCHAIN" "" "" ${ARGN})
+  cmake_parse_arguments(ARG "TOOLCHAIN" "" "" ${ARGN})
   set(suffix "")
-  if(ARG_MUSL_TOOLCHAIN)
+  if(ARG_TOOLCHAIN)
     set(suffix ".in")
   endif()
   file(GENERATE OUTPUT "${LLVM_RUNTIME_OUTPUT_INTDIR}/${name}${suffix}"
@@ -305,7 +305,7 @@ ptsan_add_cmake_project(ptsan-musl-runtime
   "${ptsan_caches}/PTSan-musl-runtime.cmake"
   DEPENDS ptsan-musl-plain
   CMAKE_ARGS
-    -DPTSAN_MUSL_TARGET=${ptsan_musl_target}
+    -DPTSAN_LIBC_TARGET=${ptsan_musl_target}
     -DLLVM_CMAKE_DIR=${LLVM_BINARY_DIR}/lib/cmake/llvm
     "-DCMAKE_C_FLAGS=${ptsan_runtime_flags}"
     "-DCMAKE_CXX_FLAGS=${ptsan_runtime_flags}"
@@ -388,7 +388,7 @@ foreach(ptsan_mode IN LISTS ptsan_musl_modes)
 -idirafter \"@PTSAN_CLANG_BUILTIN_HEADERS@\"
 -L\"${ptsan_musl_config_root}/libc/lib\"
 -static
-" MUSL_TOOLCHAIN)
+" TOOLCHAIN)
   ptsan_generate_config(ptsan-musl-${ptsan_mode}-c.cfg
     "${ptsan_config_header}\
 @ptsan-musl-${ptsan_mode}-toolchain.cfg
@@ -396,11 +396,11 @@ ${ptsan_flags}
 ")
   # Query the compiler after it has been built. musl's wrapper uses the same host
   # GCC startup objects and support libraries; a sysroot alone cannot find them.
-  set(ptsan_config_script "${CMAKE_CURRENT_LIST_DIR}/LLVMPTSanConfigureMusl.cmake")
+  set(ptsan_config_script "${CMAKE_CURRENT_LIST_DIR}/LLVMPTSanConfigureLibc.cmake")
   add_custom_command(OUTPUT "${ptsan_musl_toolchain_config}" "${ptsan_musl_install_config}"
     COMMAND ${CMAKE_COMMAND}
       -DPTSAN_CLANG=$<TARGET_FILE:clang>
-      -DPTSAN_MUSL_TARGET=${ptsan_musl_target}
+      -DPTSAN_LIBC_TARGET=${ptsan_musl_target}
       -DPTSAN_CONFIG_INPUT=${ptsan_musl_toolchain_config}.in
       -DPTSAN_CONFIG_OUTPUT=${ptsan_musl_toolchain_config}
       -DPTSAN_INSTALL_CONFIG_OUTPUT=${ptsan_musl_install_config}
@@ -445,7 +445,7 @@ ${ptsan_flags}
     "${ptsan_cxx_cache}"
     DEPENDS ptsan-musl-${ptsan_mode}
     CMAKE_ARGS ${ptsan_cxx_extra_args}
-      -DPTSAN_MUSL_TARGET=${ptsan_musl_target}
+      -DPTSAN_LIBC_TARGET=${ptsan_musl_target}
       -DCMAKE_INSTALL_PREFIX=${ptsan_musl_root}/cxx
       "-DCMAKE_C_FLAGS=${ptsan_cxx_flags}"
       "-DCMAKE_CXX_FLAGS=${ptsan_cxx_flags}"

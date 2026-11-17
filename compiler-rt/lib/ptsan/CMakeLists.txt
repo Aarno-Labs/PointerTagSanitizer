@@ -34,7 +34,7 @@ if(COMPILER_RT_PTSAN_USE_INSTRUMENTED_LIBC)
   list(APPEND PTSAN_RTL_SOURCES
     ptsan_signal.cpp
     ptsan_musl_internal.c
-    interceptors/ptsan_musl_interceptors.cpp
+    interceptors/ptsan_instrumented_libc_interceptors.cpp
   )
 else()
   list(APPEND PTSAN_RTL_SOURCES
@@ -58,7 +58,7 @@ set(PTSAN_RTL_HEADERS
   ptsan_thread.h
   ptsan_signal.h
   ptsan_ptr_utils.h
-  ptsan_musl_interception.h
+  ptsan_instrumented_libc_interception.h
   ptsan_musl_internal.h
   interceptors/ptsan_common_interceptors.inc
   interceptors/ptsan_linux_syscalls.h

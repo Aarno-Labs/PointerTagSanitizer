@@ -2,22 +2,23 @@
 # See https://llvm.org/LICENSE.txt for license information.
 # SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
-# Find the support libraries using the same compiler and target as musl's
-# wrapper, before the application sysroot changes GCC installation discovery.
-include("${CMAKE_CURRENT_LIST_DIR}/LLVMPTSanMuslTarget.cmake")
+# Find the support libraries using the selected compiler and libc target, before the application sysroot changes GCC installation discovery.
+if(NOT PTSAN_LIBC_TARGET)
+  message(FATAL_ERROR "PTSAN_LIBC_TARGET must be set explicitly")
+endif()
 execute_process(
-  COMMAND "${PTSAN_CLANG}" --target=${PTSAN_MUSL_TARGET} --rtlib=libgcc
+  COMMAND "${PTSAN_CLANG}" --target=${PTSAN_LIBC_TARGET} --rtlib=libgcc
     -print-libgcc-file-name
   RESULT_VARIABLE result
   OUTPUT_VARIABLE libgcc
   OUTPUT_STRIP_TRAILING_WHITESPACE)
 if(NOT result EQUAL 0 OR NOT IS_ABSOLUTE "${libgcc}" OR NOT EXISTS "${libgcc}")
-  message(FATAL_ERROR "Could not locate GCC support libraries for PTSan's musl configuration")
+  message(FATAL_ERROR "Could not locate GCC support libraries for PTSan's libc configuration")
 endif()
 get_filename_component(PTSAN_GCC_INSTALL_DIR "${libgcc}" DIRECTORY)
 
-# The musl resource directory contains the runtime, not Clang's builtin headers.
-# Keep musl headers first, then use the compiler's own headers for intrinsics.
+# The instrumented-libc resource directory contains the runtime, not Clang's builtin headers.
+# Keep libc headers first, then use the compiler's own headers for intrinsics.
 execute_process(
   COMMAND "${PTSAN_CLANG}" --no-default-config -print-resource-dir
   RESULT_VARIABLE result
@@ -25,7 +26,7 @@ execute_process(
   OUTPUT_STRIP_TRAILING_WHITESPACE)
 if(NOT result EQUAL 0 OR NOT IS_ABSOLUTE "${resource_dir}" OR
    NOT IS_DIRECTORY "${resource_dir}/include")
-  message(FATAL_ERROR "Could not locate Clang builtin headers for PTSan's musl configuration")
+  message(FATAL_ERROR "Could not locate Clang builtin headers for PTSan's libc configuration")
 endif()
 get_filename_component(config_dir "${PTSAN_CONFIG_OUTPUT}" DIRECTORY)
 file(RELATIVE_PATH builtin_headers "${config_dir}" "${resource_dir}/include")
