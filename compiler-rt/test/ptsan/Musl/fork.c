@@ -10,14 +10,21 @@
 // RUN: %run %t fork
 // RUN: %run %t underscore-fork
 // RUN: %run %t syscall-fork
+// RUN: %run %t clone-child-tid
+// RUN: not %run %t bad-child-tid 2>&1 | FileCheck %s
+// CHECK: Found bad
 
 #define _GNU_SOURCE
 
 #include <signal.h>
+#include <sched.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/syscall.h>
 #include <sys/wait.h>
 #include <unistd.h>
+
+static int child_tid = -1;
 
 static int waitForExecChild(pid_t pid, const char *self) {
   if (pid < 0) {
@@ -56,6 +63,25 @@ int main(int argc, char **argv) {
     return waitForExecChild(
         (pid_t)syscall(SYS_clone, SIGCHLD, 0, 0, 0, 0, 0), argv[0]);
 #endif
+  }
+  if (!strcmp(argv[1], "clone-child-tid") ||
+      !strcmp(argv[1], "bad-child-tid")) {
+    int *tid = argv[1][0] == 'b' ? malloc(sizeof(int) - 1) : &child_tid;
+    if (!tid)
+      return 4;
+    const int flags = CLONE_CHILD_SETTID | CLONE_CHILD_CLEARTID | SIGCHLD;
+    // clone has five arguments; the sixth syscall slot must be ignored.
+#ifdef __x86_64__
+    pid_t pid = syscall(SYS_clone, flags, 0L, 0L, tid, 0L, 0x1234UL);
+#else
+    pid_t pid = syscall(SYS_clone, flags, 0L, 0L, 0L, tid, 0x1234UL);
+#endif
+    // The kernel writes only the child's copy, before returning from clone.
+    if (pid == 0 && child_tid != syscall(SYS_gettid))
+      _exit(5);
+    if (pid > 0 && child_tid != -1)
+      return 6;
+    return waitForExecChild(pid, argv[0]);
   }
   return 3;
 }

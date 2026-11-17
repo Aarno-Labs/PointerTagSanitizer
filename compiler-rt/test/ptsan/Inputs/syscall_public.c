@@ -16,6 +16,7 @@
 #include <sys/stat.h>
 #include <sys/syscall.h>
 #include <sys/uio.h>
+#include <time.h>
 #include <unistd.h>
 
 int main(int argc, char **argv) {
@@ -33,6 +34,12 @@ int main(int argc, char **argv) {
   assert(errno == EBADF);
   assert(syscall(-1L) == -1);
   assert(errno == ENOSYS);
+
+#ifdef SYS_time
+  time_t seconds;
+  assert(syscall(SYS_time, &seconds) == seconds && seconds > 0);
+  assert(syscall(SYS_time, NULL) > 0);
+#endif
 
   int pipes[2];
   assert(syscall(SYS_pipe2, pipes, 0) == 0);

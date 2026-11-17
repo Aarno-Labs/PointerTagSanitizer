@@ -7,6 +7,7 @@
 //
 // RUN: %ptsan_musl_strict -Wall -Wextra -Werror -o %t %s
 // RUN: %run %t good
+// RUN: not %run %t bad-zerocopy-value 2>&1 | FileCheck %s
 // RUN: not %run %t bad-set-value 2> %t.set
 // RUN: FileCheck %s < %t.set
 // RUN: not %run %t bad-get-value 2> %t.get
@@ -17,9 +18,11 @@
 // ID32 socket-option pointers need decoding and size checks in both directions.
 // RUN: %ptsan_musl_id32_nonstrict %s -o %t.id32
 // RUN: %run %t.id32 good
+// RUN: not %run %t.id32 bad-zerocopy-value 2>&1 | FileCheck %s
 // RUN: not %run %t.id32 bad-set-value 2>&1 | FileCheck %s
 // RUN: %ptsan_musl_id32_strict %s -o %t.id32.strict
 // RUN: %run %t.id32.strict good
+// RUN: not %run %t.id32.strict bad-zerocopy-value 2>&1 | FileCheck %s
 // RUN: not %run %t.id32.strict bad-get-value 2>&1 | FileCheck %s
 // RUN: not %run %t.id32.strict bad-get-length 2>&1 | FileCheck %s
 // RUN: not %run %t bad-packet-value 2> %t.packet
@@ -113,6 +116,17 @@ static int testGood(void) {
     return 7;
   }
 
+  if (setsockopt(tcp_socket, SOL_SOCKET, SO_ZEROCOPY, &enabled,
+                 sizeof(enabled)) != 0) {
+    return 9;
+  }
+  int zerocopy = 0;
+  size = sizeof(zerocopy);
+  if (getsockopt(tcp_socket, SOL_SOCKET, SO_ZEROCOPY, &zerocopy, &size) != 0 ||
+      zerocopy != enabled || size != sizeof(zerocopy)) {
+    return 10;
+  }
+
   int ipv6_socket = socket(AF_INET6, SOCK_STREAM, 0);
   if (ipv6_socket >= 0 && setsockopt(ipv6_socket, IPPROTO_IPV6, IPV6_V6ONLY,
                                      &enabled, sizeof(enabled)) != 0) {
@@ -136,7 +150,7 @@ static int openSocket(void) {
   return socket_fd;
 }
 
-static int testBadSetValue(void) {
+static int testBadSetValue(int option) {
   int socket_fd = openSocket();
   if (socket_fd < 0) {
     return 1;
@@ -146,7 +160,7 @@ static int testBadSetValue(void) {
     close(socket_fd);
     return 2;
   }
-  (void)setsockopt(socket_fd, SOL_SOCKET, SO_REUSEADDR, value, sizeof(int));
+  (void)setsockopt(socket_fd, SOL_SOCKET, option, value, sizeof(int));
   free(value);
   close(socket_fd);
   return 0;
@@ -203,7 +217,10 @@ int main(int argc, char **argv) {
     return testGood();
   }
   if (!strcmp(argv[1], "bad-set-value")) {
-    return testBadSetValue();
+    return testBadSetValue(SO_REUSEADDR);
+  }
+  if (!strcmp(argv[1], "bad-zerocopy-value")) {
+    return testBadSetValue(SO_ZEROCOPY);
   }
   if (!strcmp(argv[1], "bad-get-value")) {
     return testBadGetValue();

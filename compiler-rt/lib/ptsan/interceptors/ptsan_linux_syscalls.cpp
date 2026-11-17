@@ -689,6 +689,20 @@ static sptr SYSCALL_HANDLER(clone)(const SyscallExecutor &executor,
     return executor(SYS_clone, a, b, c, d, e, f);
   }
 #endif
+  // glibc fork uses a separate address space and the calling thread's live
+  // TID slot. As with SYS_fork, only fork-then-exec is guaranteed here.
+#if defined(__x86_64__)
+  sptr &child_tid = d;
+  const sptr tls = e;
+#else
+  sptr &child_tid = e;
+  const sptr tls = d;
+#endif
+  if (a == (CLONE_CHILD_SETTID | CLONE_CHILD_CLEARTID | SIGCHLD) &&
+      b == 0 && c == 0 && tls == 0) {
+    child_tid = (sptr)checkAndStrip((int *)child_tid, sizeof(int));
+    return executor(SYS_clone, a, b, c, d, e, f);
+  }
   Report("PTSan does not support raw clone process creation\n");
   internal__exit(1);
 }
@@ -1180,6 +1194,15 @@ static sptr SYSCALL_HANDLER(fcntl)(const SyscallExecutor &executor, int fd,
   return result;
 }
 
+// Linux x86-64/AArch64 termios2 is a flat 44-byte kernel structure, distinct
+// from libc's termios. Keep it separate to avoid conflicting UAPI headers.
+struct KernelTermios2 {
+  uint32_t iflag, oflag, cflag, lflag;
+  uint8_t line;
+  uint8_t cc[19];
+  uint32_t ispeed, ospeed;
+};
+
 // ioctl request numbers select the type of the variadic third argument. Keep
 // this as an explicit list: many legacy requests do not encode their layout,
 // while some device-specific structures contain nested pointers.
@@ -1195,6 +1218,13 @@ static sptr SYSCALL_HANDLER(ioctl)(const SyscallExecutor &executor, int fd,
     argument = (unsigned long)settings;
     break;
   }
+  case _IOR('T', 0x2a, KernelTermios2): // TCGETS2
+  case _IOW('T', 0x2b, KernelTermios2): // TCSETS2
+  case _IOW('T', 0x2c, KernelTermios2): // TCSETSW2
+  case _IOW('T', 0x2d, KernelTermios2): // TCSETSF2
+    argument = (unsigned long)checkAndStrip((void *)argument,
+                                          sizeof(KernelTermios2));
+    break;
   case TIOCGWINSZ:
   case TIOCSWINSZ: {
     struct winsize *window = (struct winsize *)argument;
@@ -3089,6 +3119,13 @@ static sptr SYSCALL_HANDLER(getrusage)(const SyscallExecutor &executor, int who,
   return result;
 }
 
+#ifdef SYS_time
+static sptr SYSCALL_HANDLER(time)(const SyscallExecutor &executor, time_t *time) {
+  time = checkAndStrip(time, sizeof(*time), /*optional=*/true);
+  return executor(SYS_time, (sptr)time, 0, 0, 0, 0, 0);
+}
+#endif
+
 static sptr SYSCALL_HANDLER(gettimeofday)(const SyscallExecutor &executor,
                                           struct timeval *time,
                                           struct timezone *timezone) {
@@ -4127,6 +4164,10 @@ sptr __ptsan::dispatchSyscall(const SyscallExecutor &executor, sptr number,
     return SYSCALL_HANDLER(getrlimit)(executor, (int)a, (struct rlimit *)b);
   case SYS_getrusage:
     return SYSCALL_HANDLER(getrusage)(executor, (int)a, (struct rusage *)b);
+#ifdef SYS_time
+  case SYS_time:
+    return SYSCALL_HANDLER(time)(executor, (time_t *)a);
+#endif
   case SYS_gettimeofday:
     return SYSCALL_HANDLER(gettimeofday)(executor, (struct timeval *)a,
                                          (struct timezone *)b);
