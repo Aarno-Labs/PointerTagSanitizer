@@ -323,7 +323,7 @@ install(DIRECTORY "${ptsan_musl_runtime_root}/lib/linux/"
 # All variants share the plain musl headers and uninstrumented PTSan runtime.
 set(ptsan_musl_targets)
 set(ptsan_musl_cxx_targets)
-set(ptsan_musl_modes strict nonstrict id32-strict id32-nonstrict id32-strict-indicator)
+set(ptsan_musl_modes strict nonstrict id32-strict id32-nonstrict)
 if(PTSAN_BUILD_BASELINE_DEPENDENCIES)
   list(APPEND ptsan_musl_modes baseline)
 endif()
@@ -350,9 +350,6 @@ foreach(ptsan_mode IN LISTS ptsan_musl_modes)
   endif()
   if(ptsan_mode MATCHES "-lam$")
     string(APPEND ptsan_flags " -fsanitize-ptsan-lam")
-  endif()
-  if(ptsan_mode STREQUAL "id32-strict-indicator")
-    string(APPEND ptsan_flags " -mllvm -ptsan-support-indicator-bit")
   endif()
   set(ptsan_musl_root "${PTSAN_DEPENDENCIES_DIR}/musl-${ptsan_mode}")
 
@@ -458,6 +455,27 @@ ${ptsan_flags}
   list(APPEND ptsan_musl_targets ptsan-musl-${ptsan_mode})
   list(APPEND ptsan_musl_cxx_targets ptsan-musl-${ptsan_mode}-cxx)
 endforeach()
+
+# Indicator support restricts the runtime ID pool; strict libc/C++ decoding
+# already accepts those IDs. Keep the public configs and targets, sharing the
+# markerless libraries. Application objects select the runtime flag at link time.
+foreach(suffix "" "-c" "-toolchain" "-cxx-toolchain")
+  set(ptsan_indicator_flags "")
+  if(suffix STREQUAL "" OR suffix STREQUAL "-c")
+    set(ptsan_indicator_flags "-mllvm -ptsan-support-indicator-bit\n")
+  endif()
+  ptsan_generate_config(ptsan-musl-id32-strict-indicator${suffix}.cfg
+    "${ptsan_config_header}@ptsan-musl-id32-strict${suffix}.cfg\n${ptsan_indicator_flags}")
+endforeach()
+foreach(suffix "" "-libc" "-config" "-cxx")
+  add_custom_target(ptsan-musl-id32-strict-indicator${suffix}
+    DEPENDS ptsan-musl-id32-strict${suffix})
+endforeach()
+set_target_properties(ptsan-musl-id32-strict-indicator PROPERTIES
+  PTSAN_MUSL_COMPILER "${ptsan_clang}"
+  PTSAN_MUSL_CONFIG "${LLVM_RUNTIME_OUTPUT_INTDIR}/ptsan-musl-id32-strict-indicator-toolchain.cfg")
+set_target_properties(ptsan-musl-id32-strict-indicator-cxx PROPERTIES
+  PTSAN_MUSL_CXX_CONFIG "${LLVM_RUNTIME_OUTPUT_INTDIR}/ptsan-musl-id32-strict-indicator-cxx-toolchain.cfg")
 
 add_custom_target(ptsan-musl DEPENDS ${ptsan_musl_targets})
 add_custom_target(ptsan-musl-cxx DEPENDS ${ptsan_musl_cxx_targets})

@@ -56,8 +56,8 @@ DIAGNOSTICS = re.compile(
 
 def build_variant(mode, family):
     # Cordz samples native stack frames, including through Protobuf's Cord use.
-    # Both need the indicator ABI throughout their dependency builds; mixed
-    # decoding remains local to stacktrace.cc. Other workloads stay markerless.
+    # Enable indicators throughout the application build, sharing the strict
+    # musl/C++ libraries. Mixed decoding remains local to stacktrace.cc.
     if mode == 'musl-strict-id32' and family in ('cord', 'proto'):
         return mode + '-indicator'
     return mode
