@@ -22,6 +22,9 @@ CFLAGS-dl-support.c += $(if $(filter %.o,$@),-mllvm -ptsan-strip-ids @id_flags@)
 endif
 CFLAGS-errlist-data-aux.S += $(ptsan-flags)
 CFLAGS-siglist-aux.S += $(ptsan-flags)
+# Inline reduce_large so its quadrant output needs no tagged stack slot on the fast path.
+CFLAGS-s_sinf.o += -mllvm -inline-cold-callsite-threshold=100
+CFLAGS-s_cosf.o += -mllvm -inline-cold-callsite-threshold=100
 endif
 
 ifeq (@shared@,TRUE)
