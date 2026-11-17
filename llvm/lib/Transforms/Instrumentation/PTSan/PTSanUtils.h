@@ -56,6 +56,8 @@ CmpResult swapOpsCmpResult(CmpResult C);
 bool materializeConstantUsersOfGlobal(Function &F, GlobalValue *G);
 bool addNoBuiltinForPointerFns(Module &M);
 bool lowerLoadRelativeIntrinsics(Module &M);
+// x86 FS/GS pointers encode segment offsets, not tagged linear addresses.
+bool isX86SegmentRelativePointer(const Value *V, const Module &M);
 // Give callbr results block-local representatives with legal
 // insertion points. Unlike invoke, callbr has no single result continuation.
 

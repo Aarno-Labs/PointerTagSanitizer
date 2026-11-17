@@ -83,6 +83,14 @@ void PTSanDiscoverer::addPtrSink(const PtrOp &Op) {
   Instruction *UserI = cast<Instruction>(Op.U->getUser());
   Value *Ptr = Op.U->get();
 
+  // These are native TLS/segment accesses. Their pointer bits are offsets from
+  // FS/GS, so neither ID decoding nor linear-address bounds checks apply.
+  // An ordinary pointer loaded through the segment remains eligible for checks
+  // when it is subsequently dereferenced in address space zero.
+  if (isX86SegmentRelativePointer(Ptr, *F.getParent())) {
+    return;
+  }
+
   if (shouldClearIDForUse(Op) && !DS.getAsAnchor<StripAnchor>(Ptr)) {
     Value *Mask = Cl32BitIDs && Ptr->getType()->isVectorTy() ? Op.Mask : nullptr;
     StripAnchor Strip = createStripWithDependencies(PTA, UserI, Ptr, Mask);
@@ -262,6 +270,12 @@ void PTSanDiscoverer::visitCmpInst(CmpInst &CI) {
 
   CastInst *PtrToInt0 = findPtrToInt(Op0);
   CastInst *PtrToInt1 = findPtrToInt(Op1);
+  if (isX86SegmentRelativePointer(PtrToInt0 ? PtrToInt0 : Op0,
+                                 *F.getParent()) ||
+      isX86SegmentRelativePointer(PtrToInt1 ? PtrToInt1 : Op1,
+                                 *F.getParent())) {
+    return;
+  }
   if (!(Ty->isPtrOrPtrVectorTy() || (PtrToInt0 && PtrToInt1))) {
     return;
   }
@@ -312,6 +326,10 @@ void PTSanDiscoverer::visitBinaryOperator(BinaryOperator &I) {
 
   Value *Op0 = I.getOperand(0);
   Value *Op1 = I.getOperand(1);
+  if (isX86SegmentRelativePointer(Op0, *F.getParent()) ||
+      isX86SegmentRelativePointer(Op1, *F.getParent())) {
+    return;
+  }
 
   // If we're dealing with c++, we can't garantee that pointers
   // will have the same ID -- one could be tagged and one

@@ -51,6 +51,9 @@ public:
 } // end namespace
 
 void PTSanIDStripVisitor::stripOperandID(Instruction &I, unsigned Index) {
+  if (isX86SegmentRelativePointer(I.getOperand(Index), *F.getParent())) {
+    return;
+  }
   StripAnchor Strip =
       PTSanDiscoverer::createStripWithDependencies(PTA, &I, I.getOperand(Index));
   I.setOperand(Index, Strip.Call);

@@ -427,8 +427,10 @@ unsigned PTSanMinCutGraphBuilder::getValueNode(Value *V) {
   }
 
   if (Cl32BitIDs) {
+    // FS/GS arithmetic uses native segment offsets, not ID32 payloads.
     if (auto *GEP = dyn_cast<GetElementPtrInst>(V);
-        GEP && !canKeepID32GEPTagged(*GEP)) {
+        GEP && !isX86SegmentRelativePointer(GEP, *F.getParent()) &&
+        !canKeepID32GEPTagged(*GEP)) {
       forceStripped(Node);
     }
   }

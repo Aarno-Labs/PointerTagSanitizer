@@ -56,6 +56,7 @@
 #include "llvm/Support/MemoryBuffer.h"
 #include "llvm/Support/Regex.h"
 #include "llvm/Support/raw_ostream.h"
+#include "llvm/TargetParser/Triple.h"
 #include "llvm/Transforms/Instrumentation/PointerTagSanitizer.h"
 #include "llvm/Transforms/Utils/BasicBlockUtils.h"
 #include "llvm/Transforms/Utils/ModuleUtils.h"
@@ -71,6 +72,15 @@
 #define DBG(X) DEBUG_WITH_TYPE(DEBUG_TYPE, X)
 
 namespace llvm::ptsan {
+
+bool isX86SegmentRelativePointer(const Value *V, const Module &M) {
+  if (const auto *PTI = dyn_cast<PtrToIntOperator>(V)) {
+    V = PTI->getPointerOperand();
+  }
+  const auto *Ty = dyn_cast<PointerType>(V->getType()->getScalarType());
+  return Ty && (Ty->getAddressSpace() == 256 || Ty->getAddressSpace() == 257) &&
+         Triple(M.getTargetTriple()).isX86();
+}
 
 using std::optional;
 using std::nullopt;
