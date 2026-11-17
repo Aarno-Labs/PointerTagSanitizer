@@ -64,7 +64,7 @@ void PTSanDiscoverer::discoverVarargCall(PointerTagSanitizer &DS, CallBase &CB) 
 StripAnchor PTSanDiscoverer::createStripWithDependencies(
     PTSanAnalysisState &PTA, Instruction *IP, Value *Ptr, Value *Mask) {
   PointerTagSanitizer &DS = PTA.DS;
-  // ID16 strips are just masks; ID32 strips also need the allocation's decode base.
+  // ID16 decoding is inline; ID32 also needs the allocation's decode base.
   if (Cl32BitIDs) {
     Value *Base = Ptr;
     if (Ptr->getType()->isPtrOrPtrVectorTy()) {

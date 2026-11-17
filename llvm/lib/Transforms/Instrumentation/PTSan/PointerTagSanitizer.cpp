@@ -140,6 +140,10 @@ cl::opt<bool> Cl32BitIDs(
     cl::desc("Use 32-bit-ID pointer encoding with additive origins"),
     cl::init(false));
 
+cl::opt<bool> ClSignExtendID16(
+    "ptsan-sign-extend-id16", cl::Hidden, cl::init(false),
+    cl::desc("Sign-extend ID16's low 48 bits; requires x86-64 addresses below 2^47"));
+
 cl::opt<bool> ClSupportIndicatorBit(
     "ptsan-support-indicator-bit",
     cl::desc("Reserve the high ID bit for mixed-pointer decoding in strict ID32"),
@@ -410,6 +414,10 @@ PointerTagSanitizer::PointerTagSanitizer(Module &M) :
     StackIDThreadBuckets = ClStackIDThreadBuckets;
   }
   validateCLIArguments(IDBucketSize, StackIDThreadBuckets);
+  if (ClSignExtendID16 &&
+      (Cl32BitIDs || Triple(M.getTargetTriple()).getArch() != Triple::x86_64)) {
+    report_fatal_error("ptsan-sign-extend-id16 requires x86-64 ID16");
+  }
 
   if (Cl32BitIDs) {
     ClAbortOnError = true;

@@ -88,6 +88,7 @@ extern cl::opt<bool> ClNoStackIDFastPath;
 extern cl::opt<bool> ClNoChecks;
 extern cl::opt<bool> ClLAM;
 extern cl::opt<bool> Cl32BitIDs;
+extern cl::opt<bool> ClSignExtendID16;
 extern cl::opt<bool> ClSupportIndicatorBit;
 extern cl::opt<bool> ClMayDecodeRaw;
 extern cl::opt<unsigned> ClRandomSeed;

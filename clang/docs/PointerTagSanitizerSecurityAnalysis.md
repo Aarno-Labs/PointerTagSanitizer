@@ -354,6 +354,8 @@ repetition can accelerate ID exhaustion.
 
 - ID16 retains only the low 48 native address bits. Mappings at or above
   `2^48`, including LA57/high fixed mappings, cannot be represented faithfully.
+- Opt-in `-ptsan-sign-extend-id16` narrows the supported real-address range to
+  below `2^47`; see [signed-48 decoding](https://github.com/Aarno-Labs/PointerTagSanitizer/blob/main/drift-docs/how_we_get_ptr_cmp_to_minus_one.md).
 - Stripping an opaque all-ones pointer sentinel produces the low-48 address
   mask and can alias a different value:
   [`strip_opaque_all_ones_false_positive.c`](https://github.com/Aarno-Labs/PointerTagSanitizer/blob/main/compiler-rt/test/ptsan/strip_opaque_all_ones_false_positive.c).

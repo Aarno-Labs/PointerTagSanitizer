@@ -1432,6 +1432,15 @@ Value *PTSanLowerer::lowerID16Strip(ID16StripAnchor Strip) {
   PTSanIRB IRB(DS, Strip.Call);
   markIRAsFrom(IRB, "ptsan.ir.lowerStrip");
 
+  if (ClSignExtendID16) {
+    // Opt-in signed-48 decoding preserves canonical negative sentinels without
+    // a runtime predicate. Actual addresses must fit below bit 47.
+    Value *Bits = materializeAsInt(IRB, V);
+    Type *PayloadTy = Bits->getType()->getWithNewType(IRB.getIntNTy(48));
+    Value *Raw = IRB.CreateSExt(IRB.CreateTrunc(Bits, PayloadTy), Bits->getType());
+    return Strip.isPointerStrip() ? IRB.CreateIntToPtr(Raw, V->getType()) : Raw;
+  }
+
   const DataLayout &DL = F.getDataLayout();
   bool IsScalarPointer = V->getType()->isPointerTy() &&
                          DL.getPointerTypeSizeInBits(V->getType()) == 64 &&
