@@ -453,7 +453,12 @@ DwarfInstructions<A, R>::evaluateExpression(pint_t expression, A &addressSpace,
     case DW_OP_deref:
       // pop stack, dereference, push result
       value = *sp--;
+#if defined(_LIBUNWIND_PTSAN_NATIVE_REGISTERS)
+      // Signal-frame CFA expressions dereference native saved register slots.
+      *(++sp) = (pint_t)addressSpace.getRegister(value);
+#else
       *(++sp) = addressSpace.getP(value);
+#endif
       if (log)
         fprintf(stderr, "dereference 0x%" PRIx64 "\n", (uint64_t)value);
       break;

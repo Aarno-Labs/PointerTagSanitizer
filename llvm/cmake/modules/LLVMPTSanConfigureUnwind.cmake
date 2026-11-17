@@ -10,6 +10,23 @@
 function(ptsan_configure_unwinder)
   foreach(target unwind_shared_objects unwind_static_objects)
     if(TARGET ${target})
+      # C cleanup frames must use the same pointer ABI as the unwinder.
+      set(builtins_dir "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../../../compiler-rt/lib/builtins")
+      foreach(source gcc_personality_v0.c int_util.c)
+        if(NOT EXISTS "${builtins_dir}/${source}")
+          message(FATAL_ERROR "PTSan's unwinder requires compiler-rt/lib/builtins/${source}")
+        endif()
+      endforeach()
+      target_sources(${target} PRIVATE
+        "${builtins_dir}/gcc_personality_v0.c"
+        "${builtins_dir}/int_util.c")
+      # The C personality only parses native ELF tables and forwards opaque
+      # exception/context pointers to the checked unwinder without dereferencing
+      # them. Preserve that ABI instead of decoding the metadata addresses.
+      get_target_property(unwind_source_dir ${target} SOURCE_DIR)
+      set_property(SOURCE "${builtins_dir}/gcc_personality_v0.c"
+        DIRECTORY "${unwind_source_dir}"
+        PROPERTY COMPILE_OPTIONS -fno-sanitize=ptsan)
       # PRIVATE matters: these object targets are also linked into libc++abi.
       target_compile_options(${target} PRIVATE
         "$<$<COMPILE_LANGUAGE:C,CXX>:SHELL:-mllvm -ptsan-nochecks>")

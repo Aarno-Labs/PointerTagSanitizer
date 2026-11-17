@@ -538,6 +538,14 @@ _Unwind_ForcedUnwind(_Unwind_Exception *exception_object,
   return unwind_phase2_forced(&uc, &cursor, exception_object, stop, stop_parameter);
 }
 
+// LSDA is native ELF metadata, even when the cursor has an encoded address.
+#if defined(_LIBUNWIND_PTSAN_NATIVE_REGISTERS)
+__attribute__((disable_sanitizer_instrumentation, noinline))
+#endif
+static uint8_t
+readLSDAByte(uintptr_t address) {
+  return *(const uint8_t *)address;
+}
 
 /// Called by personality handler during phase 2 to get LSDA for current frame.
 _LIBUNWIND_EXPORT uintptr_t
@@ -552,7 +560,7 @@ _Unwind_GetLanguageSpecificData(struct _Unwind_Context *context) {
       (void *)context, result);
 #if !defined(_LIBUNWIND_SUPPORT_TBTAB_UNWIND)
   if (result != 0) {
-    if (*((uint8_t *)result) != 0xFF)
+    if (readLSDAByte(result) != 0xFF)
       _LIBUNWIND_DEBUG_LOG("lsda at 0x%" PRIxPTR " does not start with 0xFF",
                            result);
   }

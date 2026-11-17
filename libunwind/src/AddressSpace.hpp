@@ -165,42 +165,25 @@ class _LIBUNWIND_HIDDEN LocalAddressSpace {
 public:
   typedef uintptr_t pint_t;
   typedef intptr_t  sint_t;
-  uint8_t         get8(pint_t addr) {
-    uint8_t val;
-    memcpy(&val, (void *)addr, sizeof(val));
-    return val;
-  }
-  uint16_t         get16(pint_t addr) {
-    uint16_t val;
-    memcpy(&val, (void *)addr, sizeof(val));
-    return val;
-  }
-  uint32_t         get32(pint_t addr) {
-    uint32_t val;
-    memcpy(&val, (void *)addr, sizeof(val));
-    return val;
-  }
-  uint64_t         get64(pint_t addr) {
-    uint64_t val;
-    memcpy(&val, (void *)addr, sizeof(val));
-    return val;
-  }
-  double           getDouble(pint_t addr) {
-    double val;
-    memcpy(&val, (void *)addr, sizeof(val));
-    return val;
-  }
-  v128             getVector(pint_t addr) {
-    v128 val;
-    memcpy(&val, (void *)addr, sizeof(val));
-    return val;
-  }
-  uintptr_t       getP(pint_t addr);
+  // ELF metadata and saved machine state use native addresses. Their contents
+  // can still contain encoded application pointers; preserve every loaded bit.
+  template <typename T>
 #if defined(_LIBUNWIND_PTSAN_NATIVE_REGISTERS)
-  // A register slot has a native machine address, but its contents may be an
-  // encoded application pointer. Keep this load raw and preserve every bit.
   __attribute__((disable_sanitizer_instrumentation, noinline))
 #endif
+  static T
+  readMemory(pint_t addr) {
+    T value;
+    memcpy(&value, (const void *)addr, sizeof(value));
+    return value;
+  }
+  uint8_t get8(pint_t addr) { return readMemory<uint8_t>(addr); }
+  uint16_t get16(pint_t addr) { return readMemory<uint16_t>(addr); }
+  uint32_t get32(pint_t addr) { return readMemory<uint32_t>(addr); }
+  uint64_t get64(pint_t addr) { return readMemory<uint64_t>(addr); }
+  double getDouble(pint_t addr) { return readMemory<double>(addr); }
+  v128 getVector(pint_t addr) { return readMemory<v128>(addr); }
+  uintptr_t       getP(pint_t addr);
   uint64_t        getRegister(pint_t addr);
   static uint64_t getULEB128(pint_t &addr, pint_t end);
   static int64_t  getSLEB128(pint_t &addr, pint_t end);
@@ -228,17 +211,6 @@ inline uintptr_t LocalAddressSpace::getP(pint_t addr) {
 #endif
 }
 
-#if defined(_LIBUNWIND_PTSAN_NATIVE_REGISTERS)
-inline uint64_t LocalAddressSpace::getRegister(pint_t addr) {
-#if __SIZEOF_POINTER__ == 8 || defined(__mips64)
-  uint64_t value;
-#else
-  uint32_t value;
-#endif
-  memcpy(&value, (const void *)addr, sizeof(value));
-  return value;
-}
-#else
 inline uint64_t LocalAddressSpace::getRegister(pint_t addr) {
 #if __SIZEOF_POINTER__ == 8 || defined(__mips64)
   return get64(addr);
@@ -246,7 +218,6 @@ inline uint64_t LocalAddressSpace::getRegister(pint_t addr) {
   return get32(addr);
 #endif
 }
-#endif
 
 /// Read a ULEB128 into a 64-bit word.
 inline uint64_t LocalAddressSpace::getULEB128(pint_t &addr, pint_t end) {
@@ -260,7 +231,7 @@ inline uint64_t LocalAddressSpace::getULEB128(pint_t &addr, pint_t end) {
     if (p == pend)
       _LIBUNWIND_ABORT("truncated uleb128 expression");
 
-    b = *p & 0x7f;
+    b = readMemory<uint8_t>((pint_t)p) & 0x7f;
 
     if (bit >= 64 || b << bit >> bit != b) {
       _LIBUNWIND_ABORT("malformed uleb128 expression");
@@ -268,7 +239,7 @@ inline uint64_t LocalAddressSpace::getULEB128(pint_t &addr, pint_t end) {
       result |= b << bit;
       bit += 7;
     }
-  } while (*p++ >= 0x80);
+  } while (readMemory<uint8_t>((pint_t)p++) >= 0x80);
   addr = (pint_t) p;
   return result;
 }
@@ -283,7 +254,7 @@ inline int64_t LocalAddressSpace::getSLEB128(pint_t &addr, pint_t end) {
   do {
     if (p == pend)
       _LIBUNWIND_ABORT("truncated sleb128 expression");
-    byte = *p++;
+    byte = readMemory<uint8_t>((pint_t)p++);
     result |= (uint64_t)(byte & 0x7f) << bit;
     bit += 7;
   } while (byte & 0x80);
@@ -641,6 +612,11 @@ inline bool LocalAddressSpace::findUnwindSections(
 #if DLFO_EH_SEGMENT_TYPE != PT_GNU_EH_FRAME
 #error _dl_find_object retrieves an unexpected section type
 #endif
+#if defined(_LIBUNWIND_PTSAN_NATIVE_REGISTERS)
+  // Instrumented glibc is built together with this unwinder. Avoid a loader
+  // symbol lookup (and its native pointer ABI) for a function known to exist.
+  auto *dlFindObject = &_dl_find_object;
+#else
   // We look-up `dl_find_object` dynamically at runtime to ensure backwards
   // compatibility with earlier version of glibc not yet providing it. On older
   // systems, we gracefully fallback to `dl_iterate_phdr`. Cache the pointer
@@ -652,6 +628,7 @@ inline bool LocalAddressSpace::findUnwindSections(
         dlsym(RTLD_DEFAULT, "_dl_find_object"));
     dlFindObjectChecked = true;
   }
+#endif
   // Try to find the unwind info using `dl_find_object`
   dl_find_object findResult;
   if (dlFindObject && dlFindObject((void *)targetAddr, &findResult) == 0) {
