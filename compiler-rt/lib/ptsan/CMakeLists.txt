@@ -293,3 +293,13 @@ foreach(arch ${PTSAN_SUPPORTED_ARCH})
       -DPTSAN_LAM -DPTSAN_VALIDATE)
   endif()
 endforeach()
+
+if(COMPILER_RT_PTSAN_USE_INSTRUMENTED_LIBC AND
+   COMPILER_RT_PTSAN_LIBC STREQUAL "glibc")
+  add_compiler_rt_runtime(clang_rt.ptsan_glibc_dynamic
+    STATIC ARCHS x86_64
+    SOURCES interceptors/ptsan_glibc_dynamic.cpp
+    CFLAGS ${PTSAN_COMMON_CFLAGS} -DPTSAN_32_BIT_IDS -DPTSAN_STRICT_32_BIT_IDS
+      -mcmodel=medium -fPIC -fvisibility=default -ffunction-sections -fdata-sections
+    PARENT_TARGET ptsan)
+endif()
