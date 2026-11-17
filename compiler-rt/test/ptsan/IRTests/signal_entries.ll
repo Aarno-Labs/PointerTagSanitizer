@@ -3,6 +3,7 @@
 ; See https://llvm.org/LICENSE.txt for license information.
 ; SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 ;
+; RUN: %opt_ptsan -mtriple=x86_64-unknown-linux-gnu -ptsan-instrumented-libc %s | FileCheck %s
 ; RUN: %opt_ptsan -ptsan-stop-after=prepare %s | FileCheck %s
 ; RUN: %opt_ptsan -ptsan-stop-after=lowering %s | FileCheck %s
 ; RUN: %opt_ptsan %s | FileCheck %s

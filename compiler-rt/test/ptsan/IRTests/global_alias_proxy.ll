@@ -4,6 +4,7 @@
 ; SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 ;
 ; RUN: %opt_ptsan -ptsan-stop-after=late-optimization %s | FileCheck %s
+; RUN: %opt_ptsan -ptsan-instrumented-libc -ptsan-stop-after=discovery %s | FileCheck %s --check-prefix=TLS
 ;
 ; Proxy linkage/visibility must match the alias, including for TLS IDs.
 ; An interposable alias must not acquire its fallback's static bounds.
@@ -36,3 +37,12 @@ define ptr @get_tls_overridden() {
   %ptr = call ptr @llvm.threadlocal.address.p0(ptr @tls_overridden)
   ret ptr %ptr
 }
+
+; Hidden and public TLS metadata can resolve to different slots across DSOs.
+; Both slots must participate in initialization and cleanup.
+; TLS-LABEL: define internal void @__ptsan_init_tagged_tls()
+; TLS: call void @ptsan_initialize_tls(ptr @tls_fallback.ptsan.id, ptr @tls_fallback,
+; TLS: call void @ptsan_initialize_tls(ptr @tls_overridden.ptsan.id, ptr @tls_overridden,
+; TLS-LABEL: define internal void @__ptsan_destroy_tls()
+; TLS: call void @ptsan_destroy_tls(ptr @tls_fallback.ptsan.id, ptr @tls_fallback)
+; TLS: call void @ptsan_destroy_tls(ptr @tls_overridden.ptsan.id, ptr @tls_overridden)

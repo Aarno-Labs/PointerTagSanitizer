@@ -3,10 +3,15 @@
 ; See https://llvm.org/LICENSE.txt for license information.
 ; SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 ;
-; RUN: %opt_ptsan -ptsan-runtime-validate -ptsan-reoptimize=false %s | FileCheck %s
+; RUN: %opt_ptsan -ptsan-runtime-validate -ptsan-reoptimize=false %s | FileCheck %s --implicit-check-not=warning.ptsan.ptr
+; RUN: %opt_ptsan -mtriple=x86_64-unknown-linux-gnu -ptsan-instrumented-libc -ptsan-runtime-validate -ptsan-reoptimize=false %s | FileCheck %s --implicit-check-not=warning.ptsan.ptr
 
 target triple = "x86_64-unknown-linux-musl"
 target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-f80:128-n8:16:32:64-S128"
+
+; Linker diagnostic text must not acquire a runtime proxy or initializer.
+@warning = private constant [1 x i8] zeroinitializer, section ".gnu.warning.foo"
+@llvm.compiler.used = appending global [1 x ptr] [ptr @warning], section "llvm.metadata"
 
 @value = global i32 42
 @slot = global ptr @value

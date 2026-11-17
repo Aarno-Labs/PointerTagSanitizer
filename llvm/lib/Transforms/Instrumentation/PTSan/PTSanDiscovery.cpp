@@ -537,10 +537,21 @@ void PTSanDiscoverer::visitCallBase(CallBase &CB) {
   }
 
   StringRef Name = Callee->getName();
-  if (Name == "setjmp" || Name == "_setjmp" || Name == "__setjmp" ||
-      Name == "sigsetjmp" || Name == "__sigsetjmp") {
+  StringRef SetjmpName = Name;
+  // Shared glibc calls the hidden aliases of these assembly entry points.
+  if (DS.Libc == InstrumentedLibc::Glibc) {
+    SetjmpName.consume_front("__GI_");
+  }
+  if (SetjmpName == "setjmp" || SetjmpName == "_setjmp" ||
+      SetjmpName == "__setjmp" || SetjmpName == "sigsetjmp" ||
+      SetjmpName == "__sigsetjmp") {
     addPtrSink(PtrOp(&CB, 0));
     SetjmpAnchor::create(DS, &CB);
+    return;
+  }
+
+  // An instrumented loader consumes tagged arguments and owns its allocations.
+  if (Name == "dlsym" && DS.Libc != InstrumentedLibc::None) {
     return;
   }
 

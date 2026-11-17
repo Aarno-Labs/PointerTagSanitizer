@@ -86,7 +86,7 @@ bool willFoldGetIDOfTagAnchor(PointerTagSanitizer &DS, TaggedAnchor Tagged);
 
 class PTSanPreparationPass {
 public:
-  bool run(Module &M);
+  bool run(PointerTagSanitizer &DS);
   bool run(PTSanAnalysisState &PTA);
 };
 

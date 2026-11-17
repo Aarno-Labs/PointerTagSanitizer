@@ -8,7 +8,6 @@
 
 #include "PTSanPhases.h"
 #include "llvm/IR/InstIterator.h"
-#include "llvm/TargetParser/Triple.h"
 #include "llvm/Transforms/Utils/ModuleUtils.h"
 
 namespace llvm::ptsan {
@@ -178,10 +177,11 @@ static Function *createSignalEntry(Function &Handler) {
 // A permanent function-to-entry binding lets the kernel snapshot the handler
 // together with its flags and mask. A mutable per-signal dispatch table cannot
 // preserve that association across concurrent sigaction calls and delivery.
-bool PTSanPreparationPass::run(Module &M) {
-  if (!Triple(M.getTargetTriple()).isMusl()) {
+bool PTSanPreparationPass::run(PointerTagSanitizer &DS) {
+  if (DS.Libc == InstrumentedLibc::None) {
     return false;
   }
+  Module &M = DS.M;
 
   LLVMContext &C = M.getContext();
   Type *Ptr = PointerType::getUnqual(C);

@@ -118,6 +118,10 @@ cl::opt<bool> ClNoStackIDFastPath(
   cl::init(false)
 );
 
+static cl::opt<bool> ClInstrumentedLibc(
+    "ptsan-instrumented-libc", cl::Hidden, cl::init(false),
+    cl::desc("Use instrumented libc (already enabled for musl targets)"));
+
 cl::opt<bool> ClNoChecks(
   "ptsan-nochecks",
   cl::desc("Don't do checking -- just propagate metadata"),
@@ -399,8 +403,19 @@ static void validateCLIArguments(unsigned IDBucketSize,
   }
 }
 
-PointerTagSanitizer::PointerTagSanitizer(Module &M) :
-  M(M), Ctx(M.getContext()), DL(M.getDataLayout()),  DIB(M, true) {
+static InstrumentedLibc getInstrumentedLibc(const Module &M) {
+  if (Triple(M.getTargetTriple()).isMusl()) {
+    return InstrumentedLibc::Musl;
+  }
+  if (ClInstrumentedLibc) {
+    return InstrumentedLibc::Glibc;
+  }
+  return InstrumentedLibc::None;
+}
+
+PointerTagSanitizer::PointerTagSanitizer(Module &M)
+    : M(M), Libc(getInstrumentedLibc(M)), Ctx(M.getContext()),
+      DL(M.getDataLayout()), DIB(M, true) {
   StackIDLogCapacity = std::min(1ULL << 20, 1ULL << getEffectiveIDBits());
   if (ClStackIDLogCapacity.getNumOccurrences()) {
     StackIDLogCapacity = ClStackIDLogCapacity;
@@ -914,39 +929,149 @@ createGlobalSectionBoundaries(
   return GlobalSections;
 }
 
-bool PointerTagSanitizer::sanitizeModule() {
+static bool redirectLibcCalls(Module &M, InstrumentedLibc Libc) {
+  if (Libc == InstrumentedLibc::None) {
+    return false;
+  }
   bool Modified = false;
+  auto Redirect = [&](StringRef Name, StringRef WrapperName) {
+    Function *F = M.getFunction(Name);
+    if (F && F->isDeclaration() && !F->use_empty()) {
+      FunctionCallee Wrapper =
+          M.getOrInsertFunction(WrapperName, F->getFunctionType());
+      F->replaceAllUsesWith(Wrapper.getCallee());
+      Modified = true;
+    }
+  };
 
-  // References to actual memory functions (as opposed to intrinsics)
-  // are redirected to checking (or stripping) versions. The 'default'
-  // versions are raw, because intrinsic lowering can produce them and
-  // intrinsics are already checked/stripped.
-  if (Triple(M.getTargetTriple()).isMusl()) {
-    StringRef Prefix = "__wrap_";
-    if (ClNoChecks) {
-      Prefix = ClMayDecodeRaw ? "ptsan_raw_strip_" : "ptsan_strip_";
-    }
-    for (StringRef Name : {"memcpy", "memmove", "memset"}) {
-      Function *F = M.getFunction(Name);
-      if (!F || !F->isDeclaration() || F->use_empty()) {
-        continue;
-      }
-      FunctionCallee Wrapper = M.getOrInsertFunction(
-          (Prefix + Name).str(), F->getFunctionType());
-      F->replaceAllUsesWith(Wrapper.getCallee());
-      Modified = true;
-    }
-    // Explicit C calls carry an encoded descriptor. Backend-generated TLS
-    // calls instead use the native ABI and must keep the raw resolver symbol.
-    if (Function *F = M.getFunction("__tls_get_addr");
-        F && F->isDeclaration() && !F->use_empty()) {
-      FunctionCallee Wrapper = M.getOrInsertFunction(
-          "ptsan_musl_tls_get_addr", F->getFunctionType());
-      F->replaceAllUsesWith(Wrapper.getCallee());
-      Modified = true;
+  // Explicit calls carry tagged arguments. Calls introduced by the backend
+  // after instrumentation must still resolve to the native memory functions.
+  StringRef Prefix = "__wrap_";
+  if (ClNoChecks) {
+    Prefix = ClMayDecodeRaw ? "ptsan_raw_strip_" : "ptsan_strip_";
+  }
+  for (StringRef Name : {"memcpy", "memmove", "memset"}) {
+    std::string Wrapper = (Prefix + Name).str();
+    Redirect(Name, Wrapper);
+    if (Libc == InstrumentedLibc::Glibc) {
+      Redirect(("__GI_" + Name).str(), Wrapper);
     }
   }
 
+  if (Libc == InstrumentedLibc::Glibc) {
+    // Preserve fortify checks even in strip-only code. Renaming also prevents
+    // CodeGenPrepare from lowering an unknown-size _chk after instrumentation.
+    for (StringRef Name :
+         {"__memcpy_chk", "__memmove_chk", "__mempcpy_chk", "__memset_chk"}) {
+      std::string Wrapper = ("__wrap_" + Name).str();
+      Redirect(Name, Wrapper);
+      Redirect(("__GI_" + Name).str(), Wrapper);
+    }
+    // The linker can redirect public string calls. glibc's hidden aliases
+    // and internal entry points bypass those wrappers.
+    for (StringRef Name :
+         {"strlen",        "strcmp",         "strncmp",      "memcmp",
+          "__memcmpeq",    "memchr",         "strchrnul",    "__strchrnul",
+          "stpcpy",        "__stpcpy",       "stpncpy",      "__stpncpy",
+          "strcpy",        "strncpy",        "strcat",       "strncat",
+          "__strncat",     "mempcpy",        "__mempcpy",    "strnlen",
+          "__strnlen",     "strchr",         "strrchr",      "memrchr",
+          "__memrchr",     "rawmemchr",      "__rawmemchr",  "strcspn",
+          "strspn",        "wcslen",         "__wcslen",     "wcschr",
+          "__wcschr",      "wcsrchr",        "wmemchr",      "__wmemchr",
+          "wcscmp",        "__wcscmp",       "wmemcmp",      "__wmemcmp",
+          "wmemset",       "__wmemset",      "strcasecmp",   "__strcasecmp",
+          "strncasecmp",   "__strncasecmp",  "strcasecmp_l", "__strcasecmp_l",
+          "strncasecmp_l", "__strncasecmp_l"}) {
+      std::string Wrapper = ("__wrap_" + Name).str();
+      Redirect(("__GI_" + Name).str(), Wrapper);
+      if (Name.starts_with("__")) {
+        Redirect(Name, Wrapper);
+      }
+    }
+    // These private assembly helpers have no public interposable aliases.
+    for (StringRef Name :
+         {"__mpn_lshift", "__mpn_rshift", "__mpn_mul_1", "__mpn_addmul_1",
+          "__mpn_submul_1", "__mpn_add_n", "__mpn_sub_n", "__longjmp",
+          "____longjmp_chk", "__longjmp_cancel"}) {
+      Redirect(Name, ("__wrap_" + Name).str());
+    }
+  }
+
+  // Explicit C calls carry an encoded descriptor. Backend-generated TLS
+  // calls use the native ABI and must keep the raw resolver symbol.
+  Redirect("__tls_get_addr", "ptsan_musl_tls_get_addr");
+  return Modified;
+}
+
+void PointerTagSanitizer::emitTLSInitializers(
+    ArrayRef<GlobalVariable *> Globals, PTSanIRB &ExternsIRB, PTSanIRB &TagsIRB) {
+  if (TLSIDs.empty()) {
+    return;
+  }
+  auto CreateTLSFunction = [&](StringRef Name) {
+    auto *F = Function::Create(FunctionType::get(Type::getVoidTy(Ctx), false),
+                               GlobalValue::InternalLinkage, Name, M);
+    markAsInstr(F);
+    BasicBlock::Create(Ctx, "entry", F);
+    return F;
+  };
+  Function *TLSExterns = CreateTLSFunction("__ptsan_init_extern_tls");
+  Function *TLSTags = CreateTLSFunction("__ptsan_init_tagged_tls");
+  Function *TLSCleanup = CreateTLSFunction("__ptsan_destroy_tls");
+  PTSanIRB TLSExternsIRB(*this, &TLSExterns->getEntryBlock());
+  PTSanIRB TLSTagsIRB(*this, &TLSTags->getEntryBlock());
+  PTSanIRB TLSCleanupIRB(*this, &TLSCleanup->getEntryBlock());
+
+  auto EmitSlot = [&](GlobalValue *Symbol, bool Defined, MaybeAlign Alignment) {
+    GlobalValue *ID = TLSIDs.at(Symbol);
+    // Clear fallback slots in the extern phase, before assigning IDs.
+    TLSExternsIRB.CreateStore(ConstantInt::get(IDTy, 0), ID);
+    if (Defined) {
+      Type *Ty = Symbol->getValueType();
+      Align ObjectAlign = DL.getValueOrABITypeAlignment(Alignment, Ty);
+      TLSTagsIRB.CreateCall(InitTLS,
+          {ID, Symbol, TLSTagsIRB.getInt64(DL.getTypeAllocSize(Ty)),
+           TLSTagsIRB.getInt64(ObjectAlign.value())});
+      TLSCleanupIRB.CreateCall(DestroyTLS, {ID, Symbol});
+    }
+  };
+  for (GlobalVariable *GV : Globals) {
+    if (GV->isThreadLocal()) {
+      EmitSlot(GV, GV->hasInitializer(), GV->getAlign());
+    }
+  }
+  // For example, libc accesses errno through the hidden __libc_errno alias.
+  // The executable can supply a weak errno.ptsan.id for the public name while
+  // __libc_errno.ptsan.id still binds locally. Initializing only the public
+  // slot would leave libc loading ID zero for the same thread-local int.
+  // Register and retire each name's slot. If the names share a slot, the
+  // runtime skips an initialized ID and clears it on the first cleanup.
+  for (GlobalAlias &GA : M.aliases()) {
+    if (TLSIDs.contains(&GA) && !GA.getAliaseeObject()->isDeclaration()) {
+      EmitSlot(&GA, true, std::nullopt);
+    }
+  }
+  TLSExternsIRB.CreateRetVoid();
+  TLSTagsIRB.CreateRetVoid();
+  TLSCleanupIRB.CreateRetVoid();
+
+  ExternsIRB.CreateCall(RegisterTLS, {TLSExterns, TLSTags, TLSCleanup});
+  if (Libc == InstrumentedLibc::None) {
+    ExternsIRB.CreateCall(TLSExterns);
+    TagsIRB.CreateCall(TLSTags);
+  }
+}
+
+bool PointerTagSanitizer::sanitizeModule() {
+  bool Modified = redirectLibcCalls(M, Libc);
+  Modified |= instrumentGlobals();
+  addNoBuiltinForPointerFns(M);
+  return Modified;
+}
+
+bool PointerTagSanitizer::instrumentGlobals() {
+  bool Modified = false;
   SmallPtrSet<GlobalVariable *, 4> SectionBoundaries;
   auto GlobalSections = createGlobalSectionBoundaries(M, SectionBoundaries);
 
@@ -956,6 +1081,10 @@ bool PointerTagSanitizer::sanitizeModule() {
     if (!ClInstrumentGlobals) { break; }
     if (isInstr(&GV)) { continue; }
     if (isLLVMInternalGlobal(GV)) { continue; }
+    // GNU ld discards these diagnostic strings after linking.
+    if (GV.hasSection() && GV.getSection().starts_with(".gnu.warning.")) {
+      continue;
+    }
     if (GV.hasAvailableExternallyLinkage()) {
       // This initializer is only an optimization copy. The definition is in
       // another module, so use an external proxy and do not replay or tag it.
@@ -1114,44 +1243,18 @@ bool PointerTagSanitizer::sanitizeModule() {
   PTSanIRB TagsIRB(*this, BasicBlock::Create(C, "entry", InitTags));
   PTSanIRB ExternsIRB(*this, BasicBlock::Create(C, "entry", InitExterns));
 
-  const bool EarlyGlobals = Triple(M.getTargetTriple()).isMusl();
-  if (EarlyGlobals)
+  bool EarlyGlobals = Libc != InstrumentedLibc::None;
+  if (EarlyGlobals) {
     InitInitializers->addFnAttr("ptsan-pre-tls");
-
-  Function *TLSExterns = nullptr;
-  Function *TLSTags = nullptr;
-  Function *TLSCleanup = nullptr;
-  PTSanIRB TLSExternsIRB(*this, C);
-  PTSanIRB TLSTagsIRB(*this, C);
-  PTSanIRB TLSCleanupIRB(*this, C);
-  if (llvm::any_of(GlobalsToHandle, [](GlobalVariable *GV) {
-        return GV->isThreadLocal();
-      })) {
-    auto CreateTLSFunction = [&](StringRef Name) {
-      auto *F = Function::Create(FunctionType::get(Type::getVoidTy(C), false),
-                                 GlobalValue::InternalLinkage, Name, M);
-      markAsInstr(F);
-      BasicBlock::Create(C, "entry", F);
-      return F;
-    };
-    TLSExterns = CreateTLSFunction("__ptsan_init_extern_tls");
-    TLSTags = CreateTLSFunction("__ptsan_init_tagged_tls");
-    TLSCleanup = CreateTLSFunction("__ptsan_destroy_tls");
-    TLSExternsIRB.SetInsertPoint(&TLSExterns->getEntryBlock());
-    TLSTagsIRB.SetInsertPoint(&TLSTags->getEntryBlock());
-    TLSCleanupIRB.SetInsertPoint(&TLSCleanup->getEntryBlock());
-    ExternsIRB.CreateCall(RegisterTLS, {TLSExterns, TLSTags, TLSCleanup});
-    if (!EarlyGlobals) {
-      ExternsIRB.CreateCall(TLSExterns);
-      TagsIRB.CreateCall(TLSTags);
-    }
   }
+  emitTLSInitializers(GlobalsToHandle, ExternsIRB, TagsIRB);
 
   // Once we're running constructors, we're not longer in libc
   // This is idempotent (sets to 0), so it doesn't matter if it
   // happens once per module
-  if (!EarlyGlobals)
+  if (!EarlyGlobals) {
     ExternsIRB.CreateCall(EnableLibcInstr);
+  }
 
   auto StoreTaggedGlobal = [&](GlobalVariable *Real, Value *ID) {
     Value *Raw = TagsIRB.CreatePtrToInt(Real, U64Ty);
@@ -1184,21 +1287,7 @@ bool PointerTagSanitizer::sanitizeModule() {
   }
 
   for (GlobalVariable *Real : GlobalsToHandle) {
-    if (SectionBoundaries.contains(Real)) {
-      continue;
-    }
-    if (Real->isThreadLocal()) {
-      GlobalValue *ID = TLSIDs.at(Real);
-      // Match global constructor ordering: all zero-ID fallbacks precede IDs.
-      TLSExternsIRB.CreateStore(ConstantInt::get(IDTy, 0), ID);
-      if (ToTag.contains(Real)) {
-        TLSTagsIRB.CreateCall(InitTLS,
-            {ID, Real, TLSTagsIRB.getInt64(
-                              DL.getTypeAllocSize(Real->getValueType())),
-             TLSTagsIRB.getInt64(DL.getValueOrABITypeAlignment(
-                 Real->getAlign(), Real->getValueType()).value())});
-        TLSCleanupIRB.CreateCall(DestroyTLS, {ID, Real});
-      }
+    if (SectionBoundaries.contains(Real) || Real->isThreadLocal()) {
       continue;
     }
     GlobalVariable *Proxy = GlobalVariableProxies.at(Real);
@@ -1220,11 +1309,6 @@ bool PointerTagSanitizer::sanitizeModule() {
 
   TagsIRB.CreateRetVoid();
   ExternsIRB.CreateRetVoid();
-  if (TLSExterns) {
-    TLSExternsIRB.CreateRetVoid();
-    TLSTagsIRB.CreateRetVoid();
-    TLSCleanupIRB.CreateRetVoid();
-  }
 
   IRBuilder<> InitializersIRB(
       BasicBlock::Create(C, "entry", InitInitializers));
@@ -1234,8 +1318,8 @@ bool PointerTagSanitizer::sanitizeModule() {
   InitializersIRB.CreateRetVoid();
 
   if (EarlyGlobals) {
-    // Musl's raw startup wrapper runs each phase across all modules before TLS.
-    // TLS callbacks are registered here but run only after musl establishes TLS.
+    // Instrumented libc startup runs each phase across all modules. It runs
+    // the registered TLS callbacks once the thread has its TLS storage.
     auto *RecordTy = StructType::get(PtrTy, PtrTy, PtrTy);
     auto *Record = new GlobalVariable(
         M, RecordTy, true, GlobalValue::InternalLinkage,
@@ -1279,7 +1363,6 @@ bool PointerTagSanitizer::sanitizeModule() {
     appendToGlobalCtors(M, Seal, /*priority=*/0x3, Seal);
   }
 
-  addNoBuiltinForPointerFns(M);
   return Modified;
 }
 
@@ -1405,7 +1488,7 @@ PointerTagSanitizerPass::run(Module &M, ModuleAnalysisManager &AM) {
 
   // Prepare raw signal entries after global instrumentation and before the
   // function pipeline, which skips the generated uninstrumented wrappers.
-  Modified |= Preparation.run(M);
+  Modified |= Preparation.run(PTSan);
 
   for (Function &F : M) {
     if (F.empty()) {

@@ -206,6 +206,8 @@ class VarargCallAnchor;
 class LibcCallAnchor;
 class SpecialStripAnchor;
 
+enum class InstrumentedLibc { None, Musl, Glibc };
+
 class PointerTagSanitizer {
 private:
   friend class ::llvm::PointerTagSanitizerPass;
@@ -254,6 +256,7 @@ private:
   friend class SCEVStripIDs;
   friend struct PTSanIRB;
   Module &M;
+  InstrumentedLibc Libc;
   LLVMContext &Ctx;
   const DataLayout &DL;
   DIBuilder DIB;
@@ -362,6 +365,9 @@ private:
   GlobalValue *PTSanInLibc;
 
   void initializeModule();
+  bool instrumentGlobals();
+  void emitTLSInitializers(ArrayRef<GlobalVariable *> Globals,
+                           PTSanIRB &ExternsIRB, PTSanIRB &TagsIRB);
   Value *getBoundsPtr(PTSanIRB &IRB, Value *ID,
                       optional<unsigned> Field = nullopt);
   Value *getOriginPtr(PTSanIRB &IRB, Value *ID);
