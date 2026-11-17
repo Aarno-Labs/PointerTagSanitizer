@@ -18,6 +18,10 @@ on:
         type: choice
         options: [software, lam, id32, all]
         default: software
+      glibc:
+        description: "Also build and run lit tests for instrumented glibc (requires Bison)"
+        type: boolean
+        default: false
       suite:
         description: "Benchmark suite to validate"
         type: choice
@@ -220,6 +224,7 @@ jobs:
             -DPTSAN_MUSL_SOURCE_DIR="$BUILD_DIR/musl-src" \
             -DPTSAN_BUILD_LAM_DEPENDENCIES="$LAM_DEPENDENCIES" \
             -DPTSAN_ID32_STACK_TEMPORAL_SAFETY=1 \
+            -DPTSAN_BUILD_GLIBC=${{ inputs.glibc && 'ON' || 'OFF' }} \
             -DLLVM_LIT_ARGS="-sv -j$(nproc) --timeout=300" \
             2>&1 | tee ci-results/configure.log
 
@@ -254,6 +259,14 @@ jobs:
           export LIT_OPTS="--output=$GITHUB_WORKSPACE/ci-results/check-ptsan-musl.json --xunit-xml-output=$GITHUB_WORKSPACE/ci-results/check-ptsan-musl.xml"
           ninja -C "$BUILD_DIR" -j"$(nproc)" check-ptsan-musl \
             2>&1 | tee ci-results/check-ptsan-musl.log
+
+      - name: Run instrumented glibc regressions
+        if: ${{ !cancelled() && inputs.glibc && steps.build.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          export LIT_OPTS="--output=$GITHUB_WORKSPACE/ci-results/check-ptsan-glibc.json --xunit-xml-output=$GITHUB_WORKSPACE/ci-results/check-ptsan-glibc.xml"
+          ninja -C "$BUILD_DIR" -j"$(nproc)" check-ptsan-glibc \
+            2>&1 | tee ci-results/check-ptsan-glibc.log
 
       - name: Check selected runtime and C++ dependencies
         if: ${{ !cancelled() && matrix.group != 'software' && steps.build.outcome == 'success' }}

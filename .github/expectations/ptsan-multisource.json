@@ -18,7 +18,7 @@
   "rules": [
     {
       "category": "ptsan-complaint",
-      "configurations": ["glibc-id32", "musl-nonstrict-id32", "musl-strict-id32"],
+      "configurations": ["glibc-id32", "musl-nonstrict-id32", "musl-strict-id32", "glibc-instrumented-id32"],
       "tests": [
         "Applications/hbd/hbd",
         "Applications/siod/siod",

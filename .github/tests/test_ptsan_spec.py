@@ -95,7 +95,7 @@ class SpecTests(unittest.TestCase):
                 with self.subTest(mode=mode, size=size):
                     args = spec_arguments(Path('/build'), Path('/source'), mode,
                                           Path('/config'), Path('/output'), size=size)
-                    id32 = int(mode in ID32_MODES)
+                    id32 = int(mode in ID32_MODES or mode == "glibc-instrumented-id32")
                     self.assertIn(f'id32={id32}', args)
                     self.assertIn('stack_temporal=1', args)
 

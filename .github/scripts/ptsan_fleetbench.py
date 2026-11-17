@@ -57,15 +57,17 @@ DIAGNOSTICS = re.compile(
 def build_variant(mode, family):
     # Cordz samples native stack frames, including through Protobuf's Cord use.
     # Enable indicators throughout the application build, sharing the strict
-    # musl/C++ libraries. Mixed decoding remains local to stacktrace.cc.
-    if mode == 'musl-strict-id32' and family in ('cord', 'proto'):
+    # libc/C++ libraries. Mixed decoding remains local to stacktrace.cc.
+    if mode in ('musl-strict-id32', 'glibc-instrumented-id32') and family in ('cord', 'proto'):
         return mode + '-indicator'
     return mode
 
 
 def compiler_flags(mode, performance=False, indicator=False):
     flags = shlex.split(benchmark_flags(mode, runtime_validate=not performance)[1])
-    if indicator:
+    if indicator and CONFIGURATIONS[mode].instrumented_glibc:
+        flags += ['-mllvm', '-ptsan-support-indicator-bit']
+    elif indicator:
         flags[flags.index('--config=ptsan-musl-id32-strict.cfg')] = \
             '--config=ptsan-musl-id32-strict-indicator.cfg'
     if not CONFIGURATIONS[mode].baseline:
@@ -269,6 +271,13 @@ def build_modes(build, workspace, performance=False, group='software',
                      'build --copt=-Wno-deprecated-attributes',
                      'build --copt=-DABSL_FORCE_WAITER_MODE=2',
                      'build --linkopt=-Wl,--build-id=sha1']
+            # The pinned libzip BUILD exposes Chromium zlib only through
+            # -iquote, although libzip includes <zlib.h>. Use that dependency's
+            # headers instead of accidentally finding the host zlib headers.
+            lines += [r'build --per_file_copt=libzip/.*@-Iexternal/+_repo_rules+chromium_zlib']
+            if CONFIGURATIONS[mode].instrumented_glibc:
+                # This pinned BoringSSL predates glibc's const-preserving memchr.
+                lines += [r'build --per_file_copt=boringssl.*\.c$@-Wno-error=incompatible-pointer-types-discards-qualifiers']
             if CONFIGURATIONS[mode].musl:
                 lines += ['build --copt=-idirafter --copt=/usr/include',
                           'build --copt=-idirafter --copt=/usr/include/x86_64-linux-gnu']
@@ -396,7 +405,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('action', choices=('fetch', 'build', 'validate'))
     parser.add_argument('--performance', action='store_true')
-    parser.add_argument('--group', choices=('software', 'id32'), default='software')
+    parser.add_argument('--group', choices=('software', 'id32', 'instrumented-glibc'), default='software')
     parser.add_argument('--build-parallelism', type=int)
     parser.add_argument('--build-jobs', type=int)
     args = parser.parse_args()

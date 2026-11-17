@@ -124,7 +124,7 @@ def main():
     parser.add_argument("action", nargs="?", choices=["build", "validate"])
     parser.add_argument("mode", nargs="?", choices=MODES)
     parser.add_argument("--build-worker", type=Path, help=argparse.SUPPRESS)
-    parser.add_argument("--modes", choices=["software", "lam", "id32", "all"], default="all")
+    parser.add_argument("--modes", choices=["software", "lam", "id32", "all", "instrumented-glibc"], default="all")
     args = parser.parse_args()
     modes = selected_modes(args.modes)
     if args.mode and args.mode not in modes:
@@ -165,7 +165,7 @@ def main():
             if problem:
                 errors.append(f"{mode}: {problem}")
         summary = "### MultiSource builds\n\n" + ("\n".join(errors) if errors else
-            f"All {len(modes)} builds match expectations, including musl CLAMR build failures.") + "\n"
+            f"All {len(modes)} builds match the declared expectations.") + "\n"
         (results / "build-summary.md").write_text(summary)
         print(summary, flush=True)
         if os.environ.get("GITHUB_STEP_SUMMARY"):

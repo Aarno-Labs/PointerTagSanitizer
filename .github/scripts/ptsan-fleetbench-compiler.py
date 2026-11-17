@@ -27,6 +27,16 @@ def command(config, arguments):
             compiler += '++'
             # Abseil's stack walker needs the unwinder even with exceptions off.
             extra += ['-Wl,-u,_Unwind_GetIPInfo', '-lpthread', '-ldl', '-lrt']
+            if config['mode'] == 'glibc-instrumented-id32':
+                # The generated glibc configuration keeps compile and link
+                # phases separate; only application actions reach this branch.
+                validate = '-fsanitize-ptsan-runtime-validate' in config['flags']
+                prefix = config['build'] + '/bin/ptsan-glibc-id32-strict-shared'
+                extra = ['--no-default-config', '--config=' + prefix + '-cxx-link.cfg']
+                args = [arg for arg in args if arg not in
+                        ('-static', '-static-libstdc++', '-static-libgcc', '-pie')]
+                suffix = '-validate' if validate else ''
+                args += ['@' + prefix + '-cxx' + suffix + '-libs.rsp']
     return [compiler, *extra, *args]
 
 

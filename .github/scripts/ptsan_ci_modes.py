@@ -10,9 +10,14 @@ class Configuration:
     strict: bool = False
     baseline: bool = False
     id32: bool = False
+    instrumented_glibc: bool = False
 
 
 CONFIGURATIONS = {
+    "glibc-instrumented-id32": Configuration(
+        "--config=ptsan-glibc-id32-strict-shared-c.cfg",
+        "--config=ptsan-glibc-id32-strict-shared.cfg",
+        strict=True, id32=True, instrumented_glibc=True),
     "plain-glibc": Configuration("", "", baseline=True),
     "plain-musl": Configuration("--config=ptsan-musl-baseline-c.cfg",
                                 "--config=ptsan-musl-baseline.cfg", musl=True, baseline=True),
@@ -39,8 +44,11 @@ BASELINES = ("plain-glibc", "plain-musl")
 BASE_MODES = ("glibc", "musl-nonstrict", "musl-strict")
 LAM_MODES = tuple(mode + "-lam" for mode in BASE_MODES)
 ID32_MODES = tuple(mode + "-id32" for mode in BASE_MODES)
-MODES = BASE_MODES + LAM_MODES + ID32_MODES
+DEFAULT_MODES = BASE_MODES + LAM_MODES + ID32_MODES
+EXPERIMENTAL_MODES = ("glibc-instrumented-id32",)
+MODES = DEFAULT_MODES + EXPERIMENTAL_MODES
 
 
 def selected_modes(group):
-    return {"software": BASE_MODES, "lam": LAM_MODES, "id32": ID32_MODES, "all": MODES}[group]
+    return {"software": BASE_MODES, "lam": LAM_MODES, "id32": ID32_MODES, "all": DEFAULT_MODES,
+            "instrumented-glibc": EXPERIMENTAL_MODES}[group]
