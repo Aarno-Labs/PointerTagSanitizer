@@ -17,15 +17,15 @@ class ConfigurationTests(unittest.TestCase):
         self.assertIn('ptsan-private-candidate-${{ github.ref }}', workflow)
 
     def test_workflows_build_all_default_targets(self):
-        for workflow, step in (
-                ('ptsan-ci.yml', 'Build all default targets'),
-                ('ptsan-performance.yml', 'Configure and build all default targets')):
+        for workflow, step, targets in (
+                ('ptsan-ci.yml', 'Build default targets and validation runtimes', ' all ptsan-validate'),
+                ('ptsan-performance.yml', 'Configure and build all default targets', '')):
             source = (SCRIPTS.parent / 'workflows' / workflow).read_text()
             section = source.split(f'- name: {step}', 1)[1].split('\n      - name:', 1)[0]
             invocation, = [line.strip() for line in section.splitlines()
                            if line.strip().startswith('ninja ')]
             self.assertEqual(invocation.removesuffix(' \\'),
-                             'ninja -C "$BUILD_DIR" -j"$(nproc)"')
+                             'ninja -C "$BUILD_DIR" -j"$(nproc)"' + targets)
 
     def test_workflows_copy_verified_local_musl_source(self):
         workflows = SCRIPTS.parent / 'workflows'

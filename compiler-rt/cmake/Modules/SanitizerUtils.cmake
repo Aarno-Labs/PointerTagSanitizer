@@ -16,12 +16,13 @@ endif()
 #   add_sanitizer_rt_symbols(<name>
 #                            ARCHS <architectures>
 #                            PARENT_TARGET <convenience parent target>
-#                            EXTRA <files with extra symbols to export>)
+#                            EXTRA <files with extra symbols to export>
+#                            INSTALL_OPTIONS <additional install() options>)
 macro(add_sanitizer_rt_symbols name)
   cmake_parse_arguments(ARG
     ""
     "PARENT_TARGET"
-    "ARCHS;EXTRA"
+    "ARCHS;EXTRA;INSTALL_OPTIONS"
     ${ARGN})
   foreach(arch ${ARG_ARCHS})
     set(target_name ${name}-${arch})
@@ -44,7 +45,7 @@ macro(add_sanitizer_rt_symbols name)
       SOURCES ${SANITIZER_GEN_DYNAMIC_LIST} ${ARG_EXTRA})
     get_compiler_rt_install_dir(${arch} install_dir)
     install(FILES $<TARGET_FILE:${target_name}>.syms
-            DESTINATION ${install_dir})
+            DESTINATION ${install_dir} ${ARG_INSTALL_OPTIONS})
     if(ARG_PARENT_TARGET)
       add_dependencies(${ARG_PARENT_TARGET} ${target_name}-symbols)
     endif()

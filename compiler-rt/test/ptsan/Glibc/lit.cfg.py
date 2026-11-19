@@ -40,6 +40,9 @@ for name, suffix in (("%glibc_cc", "-c"), ("%glibc_cxx", "")):
             + " -c",
         )
     )
+config.substitutions.append(
+    ("%glibc_validate_libs", "@" + shlex.quote(prefix + "-c-validate-libs.rsp"))
+)
 for name, language in (("%glibc", "c"), ("%glibcxx", "cxx")):
     config.substitutions.append(
         (

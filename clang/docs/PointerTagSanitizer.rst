@@ -270,6 +270,17 @@ limitations, see :doc:`PointerTagSanitizerSecurityAnalysis`.
 Testing
 =======
 
+To use ``-fsanitize-ptsan-runtime-validate``, build the validation archives for
+the configured libc families. This also makes them available for installation.
+
+.. code-block:: bash
+
+   ninja -C "$LLVM_BUILD" ptsan-validate
+
+To build just one family, use ``ptsan-runtime-validate`` for the host runtime,
+``ptsan-musl-validate`` for instrumented musl, or ``ptsan-glibc-validate``
+for instrumented glibc. The regression targets build their own prerequisites.
+
 Run the host-libc regression suite with:
 
 .. code-block:: bash

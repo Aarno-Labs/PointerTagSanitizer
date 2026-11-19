@@ -18,7 +18,7 @@ foreach(arch ${PTSAN_TEST_ARCH})
 endforeach()
 
 set(PTSAN_TEST_DEPS ${SANITIZER_COMMON_LIT_TEST_DEPS})
-list(APPEND PTSAN_TEST_DEPS ptsan)
+list(APPEND PTSAN_TEST_DEPS ptsan ptsan-runtime-validate)
 list(APPEND PTSAN_TEST_DEPS opt llc)
 
 add_lit_testsuite(check-ptsan "Running the Pointer Tag Sanitizer tests"
@@ -63,7 +63,7 @@ if(LLVM_ENABLE_PTSAN_DEPENDENCIES AND LLVM_INCLUDE_RUNTIMES AND
     "Running the Pointer Tag Sanitizer tests with instrumented musl"
     ${PTSAN_MUSL_TEST_CONFIG_DIR}
     EXCLUDE_FROM_CHECK_ALL
-    DEPENDS ${SANITIZER_COMMON_LIT_TEST_DEPS} ptsan-musl-cxx)
+    DEPENDS ${SANITIZER_COMMON_LIT_TEST_DEPS} ptsan-musl-cxx ptsan-musl-validate)
 endif()
 
 # Like the musl suite, this is opt-in and never falls back to the host libc.
@@ -94,5 +94,5 @@ if(LLVM_ENABLE_PTSAN_DEPENDENCIES AND LLVM_INCLUDE_RUNTIMES AND
     "Running the Pointer Tag Sanitizer tests with instrumented glibc"
     ${PTSAN_GLIBC_TESTSUITES}
     EXCLUDE_FROM_CHECK_ALL
-    DEPENDS ${SANITIZER_COMMON_LIT_TEST_DEPS} ptsan-glibc)
+    DEPENDS ${SANITIZER_COMMON_LIT_TEST_DEPS} ptsan-glibc ptsan-glibc-validate)
 endif()

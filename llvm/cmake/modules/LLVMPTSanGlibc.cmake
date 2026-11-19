@@ -182,6 +182,7 @@ ptsan_add_cmake_project(ptsan-glibc-runtime "${ptsan_source}/compiler-rt"
     "-DCMAKE_CXX_FLAGS=${ptsan_glibc_runtime_flags}"
   CONFIGURE_DEPENDS "${ptsan_glibc_plain_config}"
   TARGETS ptsan)
+ptsan_add_libc_validation_target(ptsan-glibc)
 install(DIRECTORY "${ptsan_glibc_runtime}/lib/linux/"
   DESTINATION "${ptsan_install_root}/glibc-runtime/lib/linux"
   COMPONENT ptsan-dependencies FILES_MATCHING PATTERN "libclang_rt.ptsan*_glibc*.a"

@@ -94,6 +94,12 @@ append_list_if(COMPILER_RT_HAS_FFREESTANDING_FLAG -ffreestanding PTSAN_COMMON_CF
 
 # Static runtime library.
 add_compiler_rt_component(ptsan)
+add_custom_target(ptsan-runtime-validate)
+add_custom_target(ptsan-validate DEPENDS ptsan-runtime-validate)
+if(COMMAND runtime_register_component)
+  runtime_register_component(ptsan-runtime-validate)
+  runtime_register_component(ptsan-validate)
+endif()
 
 get_directory_property(MY_INCLUDES INCLUDE_DIRECTORIES)
 
@@ -254,6 +260,10 @@ function(ptsan_add_runtime_variant runtime_name arch)
   if(COMPILER_RT_PTSAN_USE_INSTRUMENTED_LIBC)
     string(APPEND runtime_target "_${COMPILER_RT_PTSAN_LIBC}")
   endif()
+  set(variant_args PARENT_TARGET ptsan)
+  if(runtime_name MATCHES "_validate$")
+    set(variant_args INSTALL_OPTIONS OPTIONAL)
+  endif()
   add_compiler_rt_runtime(${runtime_target}
     STATIC
     ARCHS ${arch}
@@ -263,13 +273,22 @@ function(ptsan_add_runtime_variant runtime_name arch)
       ${PTSAN_COMMON_OBJECTS}
     ADDITIONAL_HEADERS ${PTSAN_RTL_HEADERS}
     CFLAGS ${PTSAN_CFLAGS}
-    PARENT_TARGET ptsan)
+    ${variant_args})
 
   add_sanitizer_rt_symbols(${runtime_target}
     ARCHS ${arch}
-    EXTRA ptsan.syms.extra)
+    EXTRA ptsan.syms.extra
+    ${variant_args})
 
-  add_dependencies(ptsan ${runtime_target}-${arch}-symbols)
+  if(runtime_name MATCHES "_validate$")
+    set(target ${runtime_target}-${arch})
+    set_target_properties(${target} ${target}-symbols PROPERTIES EXCLUDE_FROM_ALL TRUE)
+    add_dependencies(ptsan-runtime-validate ${target}-symbols)
+    # The component install also picks up validation runtimes built on demand.
+    get_compiler_rt_install_dir(${arch} install_dir)
+    install(FILES $<TARGET_FILE:${target}> $<TARGET_FILE:${target}>.syms
+      DESTINATION ${install_dir} COMPONENT ptsan OPTIONAL EXCLUDE_FROM_ALL)
+  endif()
 
   # The shared glibc bridge must use this runtime's pointer decoding policy.
   if(COMPILER_RT_PTSAN_USE_INSTRUMENTED_LIBC AND

@@ -126,6 +126,16 @@ function(ptsan_add_cmake_project name source binary cache)
     USES_TERMINAL TRUE)
 endfunction()
 
+# Reuse the configured compiler-rt build after its ordinary build finishes.
+function(ptsan_add_libc_validation_target name)
+  ExternalProject_Get_Property(${name}-runtime BINARY_DIR)
+  add_custom_target(${name}-validate
+    COMMAND ${CMAKE_COMMAND} --build "${BINARY_DIR}" --target ptsan-runtime-validate
+    DEPENDS ${name}-runtime
+    USES_TERMINAL VERBATIM)
+  add_dependencies(ptsan-validate ${name}-validate)
+endfunction()
+
 set(ptsan_glibc_variants glibc glibc-id32)
 if(PTSAN_BUILD_LAM_DEPENDENCIES)
   list(APPEND ptsan_glibc_variants glibc-lam)
@@ -337,6 +347,7 @@ ptsan_add_cmake_project(ptsan-musl-runtime
     -DCOMPILER_RT_PTSAN_MUSL_SOURCE_DIR=${PTSAN_MUSL_SOURCE_DIR}
   CONFIGURE_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/LLVMPTSanMuslTarget.cmake"
   TARGETS ptsan builtins)
+ptsan_add_libc_validation_target(ptsan-musl)
 
 # Only the runtime payload belongs in the install tree, not its CMake build.
 install(DIRECTORY "${ptsan_musl_runtime_root}/lib/linux/"

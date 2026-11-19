@@ -228,12 +228,12 @@ jobs:
             -DLLVM_LIT_ARGS="-sv -j$(nproc) --timeout=300" \
             2>&1 | tee ci-results/configure.log
 
-      - name: Build all default targets
+      - name: Build default targets and validation runtimes
         id: build
         timeout-minutes: 210
         run: |
           set -euo pipefail
-          ninja -C "$BUILD_DIR" -j"$(nproc)" \
+          ninja -C "$BUILD_DIR" -j"$(nproc)" all ptsan-validate \
             2>&1 | tee ci-results/build-dependencies.log
 
       - name: Cross-build AArch64 runtimes and link smoke programs

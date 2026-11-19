@@ -38,7 +38,7 @@ cmake -S "$source_dir/compiler-rt" -B "$smoke_dir/runtime" -G Ninja \
   -DCOMPILER_RT_BUILD_PROFILE=OFF \
   -DCOMPILER_RT_BUILD_XRAY=OFF \
   -DCOMPILER_RT_INCLUDE_TESTS=OFF
-ninja -C "$smoke_dir/runtime" -j"$(nproc)" ptsan
+ninja -C "$smoke_dir/runtime" -j"$(nproc)" ptsan ptsan-validate
 
 cat > "$smoke_dir/smoke.c" <<'SRC'
 #include <stdlib.h>

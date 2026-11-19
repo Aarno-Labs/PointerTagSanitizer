@@ -163,7 +163,8 @@ endmacro()
 #                         PARENT_TARGET <convenience parent target>
 #                         ADDITIONAL_HEADERS <header files>
 #                         C_STANDARD <version>
-#                         CXX_STANDARD <version>)
+#                         CXX_STANDARD <version>
+#                         INSTALL_OPTIONS <additional install() options>)
 function(add_compiler_rt_runtime name type)
   if(NOT type MATCHES "^(OBJECT|STATIC|SHARED|MODULE)$")
     message(FATAL_ERROR
@@ -173,7 +174,7 @@ function(add_compiler_rt_runtime name type)
   cmake_parse_arguments(LIB
     ""
     "PARENT_TARGET;C_STANDARD;CXX_STANDARD"
-    "OS;ARCHS;SOURCES;CFLAGS;LINK_FLAGS;DEFS;DEPS;LINK_LIBS;OBJECT_LIBS;ADDITIONAL_HEADERS"
+    "OS;ARCHS;SOURCES;CFLAGS;LINK_FLAGS;DEFS;DEPS;LINK_LIBS;OBJECT_LIBS;ADDITIONAL_HEADERS;INSTALL_OPTIONS"
     ${ARGN})
   set(libnames)
   # Until we support this some other way, build compiler-rt runtime without LTO
@@ -314,6 +315,8 @@ function(add_compiler_rt_runtime name type)
     else()
       set(COMPONENT_OPTION COMPONENT ${libname})
     endif()
+
+    list(APPEND COMPONENT_OPTION ${LIB_INSTALL_OPTIONS})
 
     if(type STREQUAL "SHARED")
       list(APPEND LIB_DEFS COMPILER_RT_SHARED_LIB)
