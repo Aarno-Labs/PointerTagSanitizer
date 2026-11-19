@@ -59,5 +59,5 @@ libm.so-no-z-defs = yes
 libmvec.so-no-z-defs = yes
 LDFLAGS.so += $(if $(filter libc.so libm.so libmvec.so,$(@F)),-Xlinker -T -Xlinker @ptsan_source@/compiler-rt/lib/ptsan/ptsan-init-ro.ld)
 endif
-config-extra-cflags = $(if $(and $(filter $(ptsan-suffix),$(suffix $@)),$(filter-out $(ptsan-native),$(notdir $@)),$(filter libc libm libpthread,$(in-module))),$(ptsan-flags))
-config-extra-cppflags = $(if $(and $(filter $(ptsan-suffix),$(suffix $@)),$(filter-out $(ptsan-native),$(notdir $@)),$(filter libc libm libpthread,$(in-module))),-I@ptsan_glibc_overlay@)
+config-extra-cflags = $(if $(and $(filter $(ptsan-suffix),$(suffix $@)),$(filter-out $(ptsan-native),$(notdir $@)),$(filter libc libm libpthread libresolv,$(in-module))),$(ptsan-flags))
+config-extra-cppflags = $(if $(and $(filter $(ptsan-suffix),$(suffix $@)),$(filter-out $(ptsan-native),$(notdir $@)),$(filter libc libm libpthread libresolv,$(in-module))),-I@ptsan_glibc_overlay@)

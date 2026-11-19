@@ -1,6 +1,5 @@
 # REQUIRES: glibc-static
-# RUN: %glibc_cc %S/../Musl/fork.c -o %t.o
-# RUN: %glibc_link %t.o -o %t %glibc_libs
+# RUN: %glibc_cc %S/../Musl/fork.c -o %t
 # RUN: timeout 30 %run %t fork
 # RUN: timeout 30 %run %t underscore-fork
 # RUN: timeout 30 %run %t syscall-fork

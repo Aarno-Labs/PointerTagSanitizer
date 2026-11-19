@@ -1,6 +1,5 @@
 # REQUIRES: glibc-static
-# RUN: %glibc_cc %S/../Musl/aligned_allocation.c -o %t.o
-# RUN: %glibc_link %t.o -o %t %glibc_libs
+# RUN: %glibc_cc %S/../Musl/aligned_allocation.c -o %t
 # RUN: %run %t posix
 # RUN: %run %t aligned
 # RUN: %run %t memalign

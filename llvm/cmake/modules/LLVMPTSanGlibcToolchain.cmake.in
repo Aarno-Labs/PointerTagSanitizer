@@ -4,17 +4,10 @@
 
 set(CMAKE_C_COMPILER "${CMAKE_CURRENT_LIST_DIR}/clang")
 set(CMAKE_CXX_COMPILER "${CMAKE_CURRENT_LIST_DIR}/clang++")
-set(CMAKE_C_FLAGS_INIT "--config=${CMAKE_CURRENT_LIST_DIR}/@config@-c.cfg")
-set(CMAKE_CXX_FLAGS_INIT "--config=${CMAKE_CURRENT_LIST_DIR}/@config@.cfg")
+set(CMAKE_C_FLAGS_INIT "--config=\"${CMAKE_CURRENT_LIST_DIR}/@config@-c.cfg\"")
+set(CMAKE_CXX_FLAGS_INIT "--config=\"${CMAKE_CURRENT_LIST_DIR}/@config@.cfg\"")
 list(APPEND CMAKE_TRY_COMPILE_PLATFORM_VARIABLES PTSAN_RUNTIME_VALIDATE)
-set(ptsan_validation_suffix "")
 if(PTSAN_RUNTIME_VALIDATE)
-  set(ptsan_validation_suffix "-validate")
   string(APPEND CMAKE_C_FLAGS_INIT " -fsanitize-ptsan-runtime-validate")
   string(APPEND CMAKE_CXX_FLAGS_INIT " -fsanitize-ptsan-runtime-validate")
 endif()
-# Compile flags select instrumentation; linking uses its own matching config.
-set(CMAKE_C_LINK_EXECUTABLE
-  "<CMAKE_C_COMPILER> --config=\"${CMAKE_CURRENT_LIST_DIR}/@config@-c-link.cfg\" <CMAKE_C_LINK_FLAGS> <LINK_FLAGS> <OBJECTS> -o <TARGET> <LINK_LIBRARIES> @\"${CMAKE_CURRENT_LIST_DIR}/@config@-c${ptsan_validation_suffix}-libs.rsp\"")
-set(CMAKE_CXX_LINK_EXECUTABLE
-  "<CMAKE_CXX_COMPILER> --config=\"${CMAKE_CURRENT_LIST_DIR}/@config@-cxx-link.cfg\" <CMAKE_CXX_LINK_FLAGS> <LINK_FLAGS> <OBJECTS> -o <TARGET> <LINK_LIBRARIES> @\"${CMAKE_CURRENT_LIST_DIR}/@config@-cxx${ptsan_validation_suffix}-libs.rsp\"")

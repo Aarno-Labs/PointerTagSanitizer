@@ -1,6 +1,5 @@
 // REQUIRES: glibc-static
-// RUN: %glibc_cc %s -o %t.o
-// RUN: %glibc_link %t.o -o %t %glibc_libs
+// RUN: %glibc_cc %s -o %t
 // RUN: %run %t l
 // RUN: not %run %t l robust 2>&1 | FileCheck %s --check-prefix=ROBUST
 // RUN: not %run %t l pi 2>&1 | FileCheck %s --check-prefix=ROBUST

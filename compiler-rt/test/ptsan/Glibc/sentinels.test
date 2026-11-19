@@ -1,8 +1,7 @@
 # REQUIRES: glibc-static
 # REQUIRES: glibc-strict
 # REQUIRES: glibc-id32
-# RUN: %glibc_cc %S/../Musl/id32_strict_sentinels.c -o %t.o
-# RUN: %glibc_link %t.o -o %t %glibc_libs
+# RUN: %glibc_cc %S/../Musl/id32_strict_sentinels.c -o %t
 # RUN: %run %t
 # RUN: not %run %t bad 2>&1 | FileCheck %s --check-prefix=BAD
 

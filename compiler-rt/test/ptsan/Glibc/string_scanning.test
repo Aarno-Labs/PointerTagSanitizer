@@ -1,8 +1,6 @@
 # REQUIRES: glibc-static
-# RUN: %glibc_cc -fno-builtin %S/../string_scanning.c -o %t.o
-# RUN: %glibc_link %t.o -o %t %glibc_libs
-# RUN: %glibc_cc -fno-builtin -DBAD_SOURCE %S/../string_scanning.c -o %t.bad.o
-# RUN: %glibc_link %t.bad.o -o %t.bad %glibc_libs
+# RUN: %glibc_cc -fno-builtin %S/../string_scanning.c -o %t
+# RUN: %glibc_cc -fno-builtin -DBAD_SOURCE %S/../string_scanning.c -o %t.bad
 # RUN: %run %t
 # RUN: not %run %t.bad 2>&1 | FileCheck %s --check-prefix=BAD
 # RUN: %run %t x

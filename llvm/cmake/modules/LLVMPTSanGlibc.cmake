@@ -71,8 +71,13 @@ function(ptsan_add_glibc mode)
   set(install "${root}/libc/lib")
   set(configparms "")
   set(build_targets lib)
-  set(build_math COMMAND ${PTSAN_MAKE} -C <BINARY_DIR>
+  set(build_libs COMMAND ${PTSAN_MAKE} -C <BINARY_DIR>
     -j${PTSAN_LIBC_BUILD_JOBS} --output-sync=target math/others)
+  if(NOT shared)
+    # Clang links sanitizer executables with -lresolv. Supply the checked archive
+    # so that shared applications also resolve it inside this toolchain.
+    list(APPEND build_libs resolv/others)
+  endif()
   set(install_commands ${CMAKE_COMMAND}
     -DPTSAN_BINARY_DIR=${binary} -DPTSAN_INSTALL_DIR=${install}
     -DPTSAN_SHARED=${shared} -DPTSAN_NM=${LLVM_RUNTIME_OUTPUT_INTDIR}/llvm-nm
@@ -80,7 +85,7 @@ function(ptsan_add_glibc mode)
   set(byproducts "${install}/libc.a")
   if(mode STREQUAL "plain")
     set(build_targets all)
-    set(build_math)
+    set(build_libs)
     set(install_commands ${CMAKE_COMMAND}
       -DPTSAN_BINARY_DIR=${binary} -DPTSAN_INSTALL_DIR=${root}/sysroot
       -DPTSAN_MAKE=${PTSAN_MAKE} -DPTSAN_PLAIN=TRUE
@@ -109,7 +114,7 @@ function(ptsan_add_glibc mode)
       -P "${ptsan_glibc_scripts}/LLVMPTSanConfigureGlibc.cmake"
     BUILD_COMMAND ${PTSAN_MAKE} -C <BINARY_DIR>
       -j${PTSAN_LIBC_BUILD_JOBS} --output-sync=target ${build_targets}
-      ${build_math}
+      ${build_libs}
     INSTALL_COMMAND ${install_commands}
     BUILD_ALWAYS TRUE
     BUILD_BYPRODUCTS ${byproducts}
@@ -135,6 +140,7 @@ ptsan_generate_config(ptsan-glibc-toolchain.cfg
 --sysroot=\"${ptsan_config_root}/glibc-plain/sysroot\"
 --gcc-install-dir=\"@PTSAN_GCC_INSTALL_DIR@\"
 -L\"@PTSAN_GCC_INSTALL_DIR@\"
+-isystem \"@PTSAN_CLANG_BUILTIN_HEADERS@\"
 -idirafter \"${ptsan_config_root}/linux-headers\"
 " TOOLCHAIN)
 ptsan_generate_config(ptsan-glibc-plain.cfg
@@ -144,6 +150,7 @@ add_custom_command(OUTPUT "${ptsan_glibc_plain_config}"
     "${ptsan_install_config_dir}/ptsan-glibc-toolchain.cfg"
   COMMAND ${CMAKE_COMMAND} -DPTSAN_CLANG=$<TARGET_FILE:clang>
     -DPTSAN_LIBC_TARGET=x86_64-unknown-linux-gnu
+    "-DPTSAN_INSTALL_BUILTIN_HEADERS=<CFGDIR>/../${ptsan_install_resource_dir}/include"
     -DPTSAN_CONFIG_INPUT=${ptsan_glibc_plain_config}.in
     -DPTSAN_CONFIG_OUTPUT=${ptsan_glibc_plain_config}
     -DPTSAN_INSTALL_CONFIG_OUTPUT=${ptsan_install_config_dir}/ptsan-glibc-toolchain.cfg
@@ -163,16 +170,17 @@ set(ptsan_glibc_runtime_flags
 ptsan_add_cmake_project(ptsan-glibc-runtime "${ptsan_source}/compiler-rt"
   "${ptsan_glibc_runtime}" "${ptsan_caches}/PTSan-instrumented-glibc-runtime.cmake"
   DEPENDS ptsan-glibc-plain
-  CMAKE_ARGS -DLLVM_CMAKE_DIR=${LLVM_BINARY_DIR}/lib/cmake/llvm
+  CMAKE_ARGS -DCOMPILER_RT_BUILD_BUILTINS=ON -DLLVM_CMAKE_DIR=${LLVM_BINARY_DIR}/lib/cmake/llvm
     -DLLVM_CONFIG_PATH=${LLVM_RUNTIME_OUTPUT_INTDIR}/llvm-config
     "-DCMAKE_C_FLAGS=${ptsan_glibc_runtime_flags}"
     "-DCMAKE_CXX_FLAGS=${ptsan_glibc_runtime_flags}"
   CONFIGURE_DEPENDS "${ptsan_glibc_plain_config}"
-  TARGETS ptsan)
+  TARGETS ptsan builtins)
 ptsan_add_libc_validation_target(ptsan-glibc)
 install(DIRECTORY "${ptsan_glibc_runtime}/lib/linux/"
   DESTINATION "${ptsan_install_root}/glibc-runtime/lib/linux"
-  COMPONENT ptsan-dependencies FILES_MATCHING PATTERN "libclang_rt.ptsan*_glibc*.a"
+  COMPONENT ptsan-dependencies FILES_MATCHING PATTERN "libclang_rt.ptsan*_glibc*.a*"
+    PATTERN "libclang_rt.builtins*.a"
     PATTERN "ptsan-init-ro.ld" PATTERN "*_lam_*" EXCLUDE)
 
 add_custom_target(ptsan-glibc)

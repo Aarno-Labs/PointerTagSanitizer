@@ -1,7 +1,6 @@
 // REQUIRES: glibc-static
 // REQUIRES: glibc-strict
-// RUN: %glibc_cc -mllvm -ptsan-randomize-ids=0 %s -o %t.o
-// RUN: %glibc_link %t.o -o %t %glibc_libs
+// RUN: %glibc_cc -mllvm -ptsan-randomize-ids=0 %s -o %t
 // RUN: env GLIBC_TUNABLES=glibc.pthread.mutex_spin_count=23:glibc.pthread.stack_cache_size=33554432:glibc.cpu.hwcaps=-AVX2:glibc.malloc.perturb=73 %run %t
 // RUN: not env GLIBC_TUNABLES=glibc.pthread.mutex_spin_count=23:glibc.pthread.stack_cache_size=33554432:glibc.cpu.hwcaps=-AVX2:glibc.malloc.perturb=73 %run %t stale 2>&1 | FileCheck %s --check-prefix=BAD
 

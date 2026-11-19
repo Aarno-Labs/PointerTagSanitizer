@@ -1,6 +1,6 @@
 // REQUIRES: glibc-shared
-// RUN: %glibc_cc %s -o %t.o
-// RUN: %glibc_link %t.o -o %t %glibc_libs
+// RUN: %glibc_cc %s -o %t
+// RUN: llvm-readelf -l -d %t | FileCheck %s --check-prefix=ELF --implicit-check-not=libresolv.so --implicit-check-not=libgcc_s.so
 // RUN: env PTSAN_PROBE=present %run %t good | FileCheck %s --check-prefix=GOOD
 // RUN: env PTSAN_PROBE=present %run %t stdio | FileCheck %s --check-prefix=STDIO
 // RUN: env PTSAN_PROBE=present %run %t process | FileCheck %s --check-prefix=PROCESS
@@ -11,6 +11,8 @@
 // RUN: not env PTSAN_PROBE=present %run %t use-after-free 2>&1 | FileCheck %s --check-prefix=BAD
 // RUN: not env PTSAN_PROBE=present %run %t formatted-bad 2>&1 | FileCheck %s --check-prefix=BAD
 
+// ELF: Requesting program interpreter: {{.*}}/glibc-id32-{{(non)?strict}}-shared/libc/lib/ld-linux-x86-64.so.2
+// ELF: (NEEDED){{.*}}[libc.so.6]
 // GOOD: dynamic-glibc-ok
 // PROCESS: dynamic-glibc-ok
 // STDIO: dynamic-glibc-ok
@@ -19,6 +21,7 @@
 // BAD: Found bad
 
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+#include <arpa/nameser.h>
 #include <dlfcn.h>
 #include <errno.h>
 #include <math.h>
@@ -71,8 +74,12 @@ int main(int argc, char **argv, char **envp) {
   pthread_mutex_t *p = &mutex;
   if (mode == 'r')
     p = (void *)ptsan_get_address(p);
-  if (pthread_mutex_lock(p) || pthread_mutex_unlock(p))
+  unsigned char packet[4];
+  ns_put32(0x12345678, packet);
+  if (ns_get32(packet) != 0x12345678 || pthread_atfork(NULL, NULL, NULL) ||
+      pthread_mutex_lock(p) || pthread_mutex_unlock(p)) {
     return 5;
+  }
   char *heap = calloc(8, 1);
   if (!heap || heap[7])
     return 8;

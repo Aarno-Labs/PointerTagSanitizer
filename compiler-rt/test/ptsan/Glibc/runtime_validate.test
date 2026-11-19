@@ -1,5 +1,4 @@
 # REQUIRES: glibc-instrumented
-# RUN: %glibc_cc -fsanitize-ptsan-runtime-validate -mllvm -ptsan-print-stats %S/../runtime_validate_stats.c -o %t.o
-# RUN: %glibc_link %t.o %glibc_validate_libs -o %t
+# RUN: %glibc_cc -fsanitize-ptsan-runtime-validate -mllvm -ptsan-print-stats %S/../runtime_validate_stats.c -o %t
 # RUN: %run %t 2>&1 | FileCheck %s
 # CHECK: Pointer Tag Sanitizer Exit Stats:

@@ -2,8 +2,7 @@
 // The pre-CMake strict shared build also fails in this C++ lifecycle test.
 // Keep it visible alongside the passing shared exception/cancellation tests.
 // REQUIRES: glibc-instrumented
-// RUN: %glibc_cxx %s -o %t.o
-// RUN: %glibcxx_link %t.o -o %t %glibcxx_libs
+// RUN: %glibc_cxx %s -o %t
 // RUN: %run %t
 
 
@@ -58,7 +57,9 @@ int main() {
   first.join();
   second.join();
   assert(destroyed == 2);
-  auto result = std::async(std::launch::async, []() -> int {
+  std::promise<void> worker_exited;
+  auto result = std::async(std::launch::async, [&]() -> int {
+    worker_exited.set_value_at_thread_exit();
     assert(local.value.size() == 100);
     throw std::runtime_error("worker exception");
   });
@@ -68,7 +69,8 @@ int main() {
   } catch (const std::runtime_error &error) {
     assert(std::string(error.what()) == "worker exception");
   }
-  // get() joins the async thread, including its thread_local destructors.
+  // The exceptional result can become ready before the thread exits.
+  worker_exited.get_future().wait();
   assert(destroyed == 3);
 
   std::atomic<bool> ready{false};

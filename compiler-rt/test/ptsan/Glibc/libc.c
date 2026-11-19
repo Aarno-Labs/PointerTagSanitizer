@@ -1,6 +1,5 @@
 // REQUIRES: glibc-static
-// RUN: %glibc_cc -fno-builtin %s -o %t.o
-// RUN: %glibc_link %t.o -o %t %glibc_libs
+// RUN: %glibc_cc -fno-builtin %s -o %t
 // RUN: %run %t
 
 

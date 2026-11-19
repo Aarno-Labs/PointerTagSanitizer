@@ -143,7 +143,6 @@ class PerformanceTests(unittest.TestCase):
             with self.subTest(mode=mode):
                 command = performance.multisource_command(
                     Path('/build'), Path('/source'), Path('/output'), mode)
-                self.assertIn(f'-DCMAKE_TOOLCHAIN_FILE=/build/bin/{prefix}.cmake', command)
                 for language, suffix in (('C', '-c'), ('CXX', '')):
                     flags, = [arg for arg in command
                               if arg.startswith(f'-DCMAKE_{language}_FLAGS=')]
@@ -151,7 +150,8 @@ class PerformanceTests(unittest.TestCase):
                 args = performance.spec_arguments(
                     Path('/build'), Path('/source'), mode,
                     Path('/config'), Path('/output'), size='test')
-                self.assertIn(f'glibc_config={prefix}', args)
+                self.assertIn(f'c_config=--config={prefix}-c.cfg', args)
+                self.assertIn(f'cxx_config=--config={prefix}.cfg', args)
 
     def test_stack_temporal_policy(self):
         for group, temporal, preserve in (

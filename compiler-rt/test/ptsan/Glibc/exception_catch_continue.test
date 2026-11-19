@@ -1,4 +1,3 @@
 # REQUIRES: glibc-instrumented
-# RUN: %glibc_cxx %S/../exception_catch_continue.cpp -o %t.o
-# RUN: %glibcxx_link %t.o -o %t %glibcxx_libs
+# RUN: %glibc_cxx %S/../exception_catch_continue.cpp -o %t
 # RUN: %run %t

@@ -1,7 +1,6 @@
 # REQUIRES: glibc-static
 # REQUIRES: glibc-strict
-# RUN: %glibc_cc -DSTRICT %S/../Musl/auxv_phdr.c -o %t.o
-# RUN: %glibc_link %t.o -o %t %glibc_libs
+# RUN: %glibc_cc -DSTRICT %S/../Musl/auxv_phdr.c -o %t
 # RUN: %run %t
 # RUN: not %run %t bad 2>&1 | FileCheck %s --check-prefix=BAD
 

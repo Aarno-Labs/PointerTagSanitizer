@@ -1,13 +1,13 @@
 # REQUIRES: glibc-static
 # REQUIRES: glibc-strict
 # RUN: split-file %S/../Musl/strict_mode_initialization.c %t.split
-# RUN: %glibc_cc %t.split/read.c -o %t.read.o
-# RUN: %glibc_cc -DEARLY  -I%S/.. %t.split/main.c -o %t.good.o
-# RUN: %glibc_link %t.good.o %t.read.o -o %t.good %glibc_libs
-# RUN: %glibc_cc -DEARLY -DBAD_EARLY -I%S/.. %t.split/main.c -o %t.raw.o
-# RUN: %glibc_link %t.raw.o %t.read.o -o %t.raw %glibc_libs
-# RUN: %glibc_cc -DEARLY -DBAD_EARLY_LIBC -I%S/.. %t.split/main.c -o %t.libc.o
-# RUN: %glibc_link %t.libc.o %t.read.o -o %t.libc %glibc_libs
+# RUN: %glibc_cc -c %t.split/read.c -o %t.read.o
+# RUN: %glibc_cc -c -DEARLY  -I%S/.. %t.split/main.c -o %t.good.o
+# RUN: %glibc_cc %t.good.o %t.read.o -o %t.good
+# RUN: %glibc_cc -c -DEARLY -DBAD_EARLY -I%S/.. %t.split/main.c -o %t.raw.o
+# RUN: %glibc_cc %t.raw.o %t.read.o -o %t.raw
+# RUN: %glibc_cc -c -DEARLY -DBAD_EARLY_LIBC -I%S/.. %t.split/main.c -o %t.libc.o
+# RUN: %glibc_cc %t.libc.o %t.read.o -o %t.libc
 # RUN: %run %t.good
 # RUN: not %run %t.good zero 2>&1 | FileCheck %s --check-prefix=BAD
 # RUN: not %run %t.good default id 2>&1 | FileCheck %s --check-prefix=BAD

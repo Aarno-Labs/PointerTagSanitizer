@@ -75,7 +75,7 @@ def main():
                     "config-extra-cflags=$(if $(filter libsupport testsuite testsuite_internal,$(in-module)),$(ptsan-flags) -mllvm -ptsan-abort-on-error) $(if $(filter $(ptsan-section-tests),$(@F)),-mllvm -ptsan-global-section=impls)",
                     "ptsan-section-tests=" + " ".join(sections),
                     "config-extra-cppflags=",
-                    f"+link-static-tests={compiler} --config={prefix}-c-link.cfg -o $@ $(LDFLAGS) $(LDFLAGS-$(@F)) $(filter-out $(csu-objpfx)% $(common-objpfx)libc.a,$(filter %.o %.oS %.a,$^)) $(LDLIBS-$(@F)) @{prefix}-c-libs.rsp",
+                    f"+link-static-tests={compiler} --config={prefix}-c.cfg -o $@ $(LDFLAGS) $(LDFLAGS-$(@F)) $(filter-out $(csu-objpfx)% $(common-objpfx)libc.a,$(filter %.o %.oS %.a,$^)) $(LDLIBS-$(@F))",
                 ]
             support_status = run(
                 common

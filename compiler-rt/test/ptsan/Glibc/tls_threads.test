@@ -1,6 +1,5 @@
 # REQUIRES: glibc-instrumented
-# RUN: %glibc_cc %S/../Musl/tls_threads.c -o %t.o
-# RUN: %glibc_link %t.o -o %t %glibc_libs
+# RUN: %glibc_cc %S/../Musl/tls_threads.c -o %t
 # RUN: timeout 30 %run %t
 # RUN: not timeout 30 %run %t stale 2>&1 | FileCheck %s --check-prefix=BAD
 

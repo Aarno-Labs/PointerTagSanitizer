@@ -176,11 +176,9 @@ class FleetbenchTests(unittest.TestCase):
                     config = {'build': '/llvm', 'mode': mode,
                               'flags': fleet.compiler_flags(mode, performance)}
                     args = compiler.command(config, [compiler.TARGET, 'file.o', '-pie'])
-                    self.assertIn(f'--config=/llvm/bin/{prefix}-cxx-link.cfg', args)
-                    suffix = '' if performance else '-validate'
-                    self.assertIn(f'@/llvm/bin/{prefix}-cxx{suffix}-libs.rsp', args)
+                    self.assertIn(f'--config={prefix}.cfg', args)
+                    self.assertEqual('-fsanitize-ptsan-runtime-validate' in args, not performance)
                     self.assertNotIn('-pie', args)
-                    self.assertNotIn(f'--config={prefix}.cfg', args)
 
     def test_plain_glibc_keeps_system_cxx(self):
         config = {'build': '/llvm', 'mode': 'plain-glibc', 'flags': ['-g']}

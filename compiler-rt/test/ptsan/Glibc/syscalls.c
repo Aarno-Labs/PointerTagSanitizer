@@ -1,6 +1,5 @@
 // REQUIRES: glibc-static
-// RUN: %glibc_cc %s -o %t.o
-// RUN: %glibc_link %t.o -o %t %glibc_libs
+// RUN: %glibc_cc %s -o %t
 // RUN: %run %t
 // RUN: not %run %t cancel 2>&1 | FileCheck %s --check-prefix=BAD
 // RUN: not %run %t random 2>&1 | FileCheck %s --check-prefix=BAD

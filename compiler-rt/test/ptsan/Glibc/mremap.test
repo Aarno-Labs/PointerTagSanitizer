@@ -1,6 +1,5 @@
 # REQUIRES: glibc-static
-# RUN: %glibc_cc %S/../Musl/mremap.c -o %t.o
-# RUN: %glibc_link %t.o -o %t %glibc_libs
+# RUN: %glibc_cc %S/../Musl/mremap.c -o %t
 # RUN: %run %t libc-shrink
 # RUN: %run %t syscall-shrink
 # RUN: %run %t libc-grow

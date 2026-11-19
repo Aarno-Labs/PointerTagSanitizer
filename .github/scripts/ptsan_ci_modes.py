@@ -12,10 +12,6 @@ class Configuration:
     id32: bool = False
     instrumented_glibc: bool = False
 
-    @property
-    def glibc_config(self):
-        return self.cxx.removeprefix("--config=").removesuffix(".cfg")
-
 
 CONFIGURATIONS = {
     "glibc-instrumented-nonstrict-id32": Configuration(

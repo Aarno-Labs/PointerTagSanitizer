@@ -1,6 +1,5 @@
 # REQUIRES: glibc-static
-# RUN: %glibc_cc -DFORCE_CLONE_FALLBACK %S/threads.c -o %t.o
-# RUN: %glibc_link %t.o -o %t %glibc_libs
+# RUN: %glibc_cc -DFORCE_CLONE_FALLBACK %S/threads.c -o %t
 # RUN: timeout 30 %run %t return
 # RUN: timeout 30 %run %t exit
 # RUN: timeout 30 %run %t detach

@@ -29,31 +29,9 @@ flags = " -O2 -g -mllvm -ptsan-abort-on-error -I" + shlex.quote(
 )
 if mode.startswith("id32-"):
     flags += " -DPTSAN_TEST_32_BIT_IDS"
-for name, suffix in (("%glibc_cc", "-c"), ("%glibc_cxx", "")):
+for name, driver, suffix in (("%glibc_cc", "", "-c"), ("%glibc_cxx", " --driver-mode=g++", "")):
     config.substitutions.append(
-        (
-            name,
-            compiler
-            + " --config="
-            + shlex.quote(prefix + suffix + ".cfg")
-            + flags
-            + " -c",
-        )
-    )
-config.substitutions.append(
-    ("%glibc_validate_libs", "@" + shlex.quote(prefix + "-c-validate-libs.rsp"))
-)
-for name, language in (("%glibc", "c"), ("%glibcxx", "cxx")):
-    config.substitutions.append(
-        (
-            name + "_link",
-            compiler
-            + " --config="
-            + shlex.quote(prefix + "-" + language + "-link.cfg"),
-        )
-    )
-    config.substitutions.append(
-        (name + "_libs", "@" + shlex.quote(prefix + "-" + language + "-libs.rsp"))
+        (name, compiler + driver + " --config=" + shlex.quote(prefix + suffix + ".cfg") + flags)
     )
 config.substitutions.append(
     (

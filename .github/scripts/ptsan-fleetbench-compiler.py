@@ -31,15 +31,8 @@ def command(config, arguments):
             extra += ['-Wl,-u,_Unwind_GetIPInfo', '-lpthread', '-ldl', '-lrt']
             mode = CONFIGURATIONS[config['mode']]
             if mode.instrumented_glibc:
-                # The generated glibc configuration keeps compile and link
-                # phases separate; only application actions reach this branch.
-                validate = '-fsanitize-ptsan-runtime-validate' in config['flags']
-                prefix = config['build'] + '/bin/' + mode.glibc_config
-                extra = ['--no-default-config', '--config=' + prefix + '-cxx-link.cfg']
                 args = [arg for arg in args if arg not in
                         ('-static', '-static-libstdc++', '-static-libgcc', '-pie')]
-                suffix = '-validate' if validate else ''
-                args += ['@' + prefix + '-cxx' + suffix + '-libs.rsp']
     return [compiler, *extra, *args]
 
 

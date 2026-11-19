@@ -1,6 +1,5 @@
 // REQUIRES: glibc-instrumented
-// RUN: %glibc_cc %s -o %t.o
-// RUN: %glibc_link %t.o -o %t %glibc_libs
+// RUN: %glibc_cc %s -o %t
 // RUN: timeout 30 %run %t return
 // RUN: timeout 30 %run %t exit
 // RUN: timeout 30 %run %t detach
