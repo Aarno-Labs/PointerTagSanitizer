@@ -11,7 +11,7 @@
 // RUN: %clang_ptsan_plain -O2 -o %t %s
 // RUN: %run %t
 
-// RUN: %clang_ptsan_plain -fsanitize-ptsan-32-bit-ids -DPTSAN_TEST_32_BIT_IDS -O2 -o %t %s
+// RUN: %clang_ptsan_id32_plain -O2 -o %t %s
 // RUN: %run %t
 
 #include "Inputs/ptsan_test_interface.h"

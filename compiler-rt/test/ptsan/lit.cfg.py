@@ -40,6 +40,10 @@ def build_invocation(compile_flags):
 config.substitutions.append(("%clang_raw ", config.clang))
 config.substitutions.append(("%clangxx_raw ", build_invocation(config.cxx_mode_flags)))
 config.substitutions.append(("%clang_ptsan_plain ", build_invocation(plain_flags)))
+ir_flags = ["-g", "-fno-discard-value-names", "-S", "-emit-llvm"]
+config.substitutions.append(("%clang_ptsan_plain_ir ", build_invocation(plain_flags + ir_flags)))
+config.substitutions.append(("%clang_ptsan_id32_plain ",
+                             build_invocation(plain_flags + id32_flags)))
 config.substitutions.append(("%clang_ptsan_strict ", build_invocation(strict_flags)))
 config.substitutions.append(("%clang_ptsan_id32_strict ",
                              build_invocation(strict_flags + id32_flags)))

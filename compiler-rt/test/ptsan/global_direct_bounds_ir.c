@@ -1,7 +1,7 @@
 // Constant-segment folding expectations live separately in
 // constant_global_bounds_folding_xfail.c so they cannot mask regressions here.
-// RUN: %clang_ptsan_plain -O1 -g -fno-discard-value-names -S -emit-llvm -o - %s | FileCheck %s --check-prefix=CHECK
-// RUN: %clang_ptsan_plain -O1 -g -fno-discard-value-names -mllvm -ptsan-instrument-globals=0 -mllvm -ptsan-reoptimize=0 -S -emit-llvm -o - %s | FileCheck %s --check-prefix=NOGLOBALS
+// RUN: %clang_ptsan_plain_ir -O1 -o - %s | FileCheck %s --check-prefix=CHECK
+// RUN: %clang_ptsan_plain_ir -O1 -mllvm -ptsan-instrument-globals=0 -mllvm -ptsan-reoptimize=0 -o - %s | FileCheck %s --check-prefix=NOGLOBALS
 
 int G[8];
 int Scalar;

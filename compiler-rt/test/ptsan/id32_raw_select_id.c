@@ -3,7 +3,7 @@
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
-// RUN: %clang_ptsan_plain -fsanitize-ptsan-32-bit-ids -DPTSAN_TEST_32_BIT_IDS -O2 -fno-discard-value-names -mllvm -ptsan-stop-after=late-optimization -S -emit-llvm %s -o %t.ll
+// RUN: %clang_ptsan_id32_plain -O2 -fno-discard-value-names -mllvm -ptsan-stop-after=late-optimization -S -emit-llvm %s -o %t.ll
 // RUN: FileCheck %s < %t.ll
 // RUN: %clang_ptsan_id32 -O2 -o %t %s
 // RUN: %t

@@ -1,5 +1,5 @@
-; RUN: %opt_ptsan -ptsan-32-bit-ids -ptsan-strict-mode -ptsan-reoptimize=false %s | FileCheck %s
-; RUN: %opt_ptsan -ptsan-32-bit-ids -ptsan-strict-mode -ptsan-support-indicator-bit -ptsan-reoptimize=false %s | FileCheck %s
+; RUN: %opt_ptsan_id32_strict -ptsan-reoptimize=false %s | FileCheck %s
+; RUN: %opt_ptsan_id32_strict -ptsan-support-indicator-bit -ptsan-reoptimize=false %s | FileCheck %s
 ;
 ; Machine stack addresses are raw observations. Do not decode or retag them
 ; while subtracting/comparing addresses, and do not grant them access bounds.

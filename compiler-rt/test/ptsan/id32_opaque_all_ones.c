@@ -5,6 +5,6 @@
 //
 // Unlike ID16 stripping, ID32 preserves this particular opaque sentinel.
 // Keep this passing case separate from the ID16 expected failure.
-// RUN: %clang_ptsan_plain -fsanitize-ptsan-32-bit-ids -DPTSAN_TEST_32_BIT_IDS -O1 -g -fno-discard-value-names \
+// RUN: %clang_ptsan_id32_plain -O1 -g -fno-discard-value-names \
 // RUN:   -mllvm -ptsan-reoptimize=0 -o %t %S/strip_opaque_all_ones_false_positive.c
 // RUN: %run %t

@@ -4,16 +4,18 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
 // REQUIRES: x86_64-target-arch
-// RUN: %clang_raw -fsanitize=ptsan -O1 -march=haswell -mno-bmi2 -mllvm -ptsan-nochecks -S -emit-llvm %s -o - | FileCheck %s --check-prefix=AND
-// RUN: %clang_raw -fsanitize=ptsan -O1 -march=haswell -mno-bmi2 -mllvm -ptsan-nochecks -mllvm -ptsan-reoptimize -S -emit-llvm %s -o - | FileCheck %s --check-prefix=AND
-// RUN: %clang_raw -fsanitize=ptsan -O1 -march=haswell -mno-bmi2 -mllvm -ptsan-nochecks -mllvm -ptsan-x86-inline-strip=0 -S -emit-llvm %s -o - | FileCheck %s --check-prefix=NORMAL
-// RUN: %clang_raw -fsanitize=ptsan -O1 -march=x86-64 -mllvm -ptsan-nochecks -S -emit-llvm %s -o - | FileCheck %s --check-prefix=AND
-// RUN: %clang_raw -fsanitize=ptsan -O1 -march=haswell -mllvm -ptsan-nochecks -S -emit-llvm %s -o - | FileCheck %s --check-prefix=AND
-// RUN: %clang_raw -fsanitize=ptsan -O1 -march=znver1 -mno-bmi2 -mllvm -ptsan-nochecks -S -emit-llvm %s -o - | FileCheck %s --check-prefix=AND
-// RUN: %clang_raw -fsanitize=ptsan -O1 -march=haswell -mtune=znver1 -mno-bmi2 -mllvm -ptsan-nochecks -S -emit-llvm %s -o - | FileCheck %s --check-prefix=AND
-// RUN: %clang_raw -fsanitize=ptsan -O1 -march=haswell -mno-bmi2 -mtbm -mllvm -ptsan-nochecks -S -emit-llvm %s -o - | FileCheck %s --check-prefix=AND
-// RUN: %clang_raw -fsanitize=ptsan -O1 -march=haswell -mno-bmi2 -mllvm -ptsan-nochecks -S %s -o - | FileCheck %s --check-prefix=ASM
-// RUN: %clang_raw -fsanitize=ptsan -O1 -march=haswell -mno-bmi2 -masm=intel -mllvm -ptsan-nochecks -c %s -o %t.o
+// DEFINE: %{compile} = %clang_raw -fsanitize=ptsan -mllvm -ptsan-nochecks %s
+// DEFINE: %{ir} = %{compile} -S -emit-llvm -o -
+// RUN: %{ir} -O1 -march=haswell -mno-bmi2 | FileCheck %s --check-prefix=AND
+// RUN: %{ir} -O1 -march=haswell -mno-bmi2 -mllvm -ptsan-reoptimize | FileCheck %s --check-prefix=AND
+// RUN: %{ir} -O1 -march=haswell -mno-bmi2 -mllvm -ptsan-x86-inline-strip=0 | FileCheck %s --check-prefix=NORMAL
+// RUN: %{ir} -O1 -march=x86-64 | FileCheck %s --check-prefix=AND
+// RUN: %{ir} -O1 -march=haswell | FileCheck %s --check-prefix=AND
+// RUN: %{ir} -O1 -march=znver1 -mno-bmi2 | FileCheck %s --check-prefix=AND
+// RUN: %{ir} -O1 -march=haswell -mtune=znver1 -mno-bmi2 | FileCheck %s --check-prefix=AND
+// RUN: %{ir} -O1 -march=haswell -mno-bmi2 -mtbm | FileCheck %s --check-prefix=AND
+// RUN: %{compile} -O1 -march=haswell -mno-bmi2 -S -o - | FileCheck %s --check-prefix=ASM
+// RUN: %{compile} -O1 -march=haswell -mno-bmi2 -masm=intel -c -o %t.o
 
 int read_pointer(volatile int *p) { return *p; }
 

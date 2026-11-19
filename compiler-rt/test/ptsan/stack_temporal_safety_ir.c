@@ -1,9 +1,9 @@
-// RUN: %clang_ptsan_plain -O1 -g -fno-discard-value-names -S -emit-llvm -o - %s | FileCheck %s --check-prefixes=STRONG,STRONG-DEFAULT
-// RUN: %clang_ptsan_plain -O1 -g -fno-discard-value-names -mllvm -ptsan-stack-temporal-safety=0 -S -emit-llvm -o - %s | FileCheck %s --check-prefix=WEAK
+// RUN: %clang_ptsan_plain_ir -O1 -o - %s | FileCheck %s --check-prefixes=STRONG,STRONG-DEFAULT
+// RUN: %clang_ptsan_plain_ir -O1 -mllvm -ptsan-stack-temporal-safety=0 -o - %s | FileCheck %s --check-prefix=WEAK
 
-// RUN: %clang_ptsan_plain -fsanitize-ptsan-32-bit-ids -DPTSAN_TEST_32_BIT_IDS -O1 -g -fno-discard-value-names -S -emit-llvm -o - %s | FileCheck %s --check-prefixes=STRONG,STRONG-ID32 --implicit-check-not=ptsan_pending_stack_ids --implicit-check-not=llvm.memset --implicit-check-not=fence
+// RUN: %clang_ptsan_id32_plain -O1 -g -fno-discard-value-names -S -emit-llvm -o - %s | FileCheck %s --check-prefixes=STRONG,STRONG-ID32 --implicit-check-not=ptsan_pending_stack_ids --implicit-check-not=llvm.memset --implicit-check-not=fence
 
-// RUN: %clang_ptsan_plain -fsanitize-ptsan-32-bit-ids -mllvm -ptsan-32-bit-ids-origin-quantum=65536 -O1 -g -fno-discard-value-names -S -emit-llvm -o - %s | FileCheck %s --check-prefix=SLOW --implicit-check-not=has.stack.id.room --implicit-check-not='call i32 @ptsan_refill_stack_origins'
+// RUN: %clang_ptsan_id32_plain -mllvm -ptsan-32-bit-ids-origin-quantum=65536 -O1 -g -fno-discard-value-names -S -emit-llvm -o - %s | FileCheck %s --check-prefix=SLOW --implicit-check-not=has.stack.id.room --implicit-check-not='call i32 @ptsan_refill_stack_origins'
 
 extern void escape(char *);
 

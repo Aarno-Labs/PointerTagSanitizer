@@ -1,8 +1,8 @@
-// RUN: %clang_ptsan_plain -O1 -g -fno-discard-value-names -S -emit-llvm -o - %s | FileCheck %s --check-prefixes=CHECK,DEFAULT
+// RUN: %clang_ptsan_plain_ir -O1 -o - %s | FileCheck %s --check-prefixes=CHECK,DEFAULT
 // RUN: %clang_ptsan -O1 -g -o %t %s %S/Inputs/extern_global_direct_bounds_def.c
 // RUN: %t
 
-// RUN: %clang_ptsan_plain -fsanitize-ptsan-32-bit-ids -DPTSAN_TEST_32_BIT_IDS -O1 -g -fno-discard-value-names -S -emit-llvm -o - %s | FileCheck %s --check-prefixes=CHECK,ID32
+// RUN: %clang_ptsan_id32_plain -O1 -g -fno-discard-value-names -S -emit-llvm -o - %s | FileCheck %s --check-prefixes=CHECK,ID32
 
 extern int G[16];
 extern int Incomplete[];

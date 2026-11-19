@@ -5,10 +5,10 @@
 //
 // REQUIRES: x86_64-target-arch
 // RUN: rm -rf %t && mkdir -p %t && cd %t
-// RUN: %clang_ptsan_plain -g -O3 -march=skylake-avx512 \
-// RUN:   -fno-discard-value-names -mllvm -unroll-count=2 \
+// RUN: %clang_ptsan_plain_ir -O3 -march=skylake-avx512 \
+// RUN:   -mllvm -unroll-count=2 \
 // RUN:   -fsanitize-ptsan-runtime-validate -mllvm -ptsan-stop-after=optimization \
-// RUN:   -S -emit-llvm -o - %s | FileCheck %s --check-prefix=CAPTURE
+// RUN:   -o - %s | FileCheck %s --check-prefix=CAPTURE
 // RUN: %clang_ptsan_plain -g -O3 \
 // RUN:   -fno-discard-value-names -mllvm -unroll-count=2 \
 // RUN:   -fsanitize-ptsan-runtime-validate -mllvm -ptsan-abort-on-error \

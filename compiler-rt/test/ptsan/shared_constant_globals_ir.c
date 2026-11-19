@@ -3,7 +3,7 @@
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
-// RUN: %clang_ptsan_plain -O1 -g -fno-discard-value-names -S -emit-llvm -o - %s | FileCheck %s
+// RUN: %clang_ptsan_plain_ir -O1 -o - %s | FileCheck %s
 
 static const int ScalarConstant = 7;
 volatile int Sink;

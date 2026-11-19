@@ -8,9 +8,10 @@
 // the total offset from the allocation, not just the last GEP's displacement.
 // Unknown allocation offsets and unbounded indices still require conversion.
 // REQUIRES: x86_64-target-arch
-// RUN: %clang_raw -O3 -march=x86-64 -fsanitize=ptsan -fsanitize-ptsan-32-bit-ids -mllvm -ptsan-stop-after=late-optimization -S -emit-llvm %s -o %t.ll
+// DEFINE: %{compile} = %clang_raw -fsanitize=ptsan -fsanitize-ptsan-32-bit-ids -mllvm -ptsan-stop-after=late-optimization -S -emit-llvm %s
+// RUN: %{compile} -O3 -march=x86-64 -o %t.ll
 // RUN: FileCheck %s --input-file=%t.ll
-// RUN: %clang_raw -O3 -march=haswell -fsanitize=ptsan -fsanitize-ptsan-32-bit-ids -mllvm -ptsan-stop-after=late-optimization -S -emit-llvm %s -o %t.slp.ll
+// RUN: %{compile} -O3 -march=haswell -o %t.slp.ll
 // RUN: FileCheck %s --check-prefix=SPLAT --input-file=%t.slp.ll
 // RUN: %clang_ptsan_id32 -O3 -march=x86-64 %s -o %t
 // RUN: %run %t

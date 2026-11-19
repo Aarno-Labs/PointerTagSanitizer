@@ -7,9 +7,9 @@
 // reads and must be captured at the original preheader rather than
 // reconstructed from pointer/type operands.
 //
-// RUN: %clang_ptsan_plain -O3 -g -fno-discard-value-names \
+// RUN: %clang_ptsan_plain_ir -O3 \
 // RUN:   -mllvm -ptsan-disable \
-// RUN:   -S -emit-llvm -o - %s | FileCheck %s \
+// RUN:   -o - %s | FileCheck %s \
 // RUN:   --implicit-check-not=ptsan.value.id
 //
 // CHECK-LABEL: define {{.*}}@copy_loaded_bound(

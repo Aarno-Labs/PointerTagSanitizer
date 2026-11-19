@@ -1,14 +1,14 @@
-// RUN: %clang_ptsan_plain -O1 -g -fno-discard-value-names -mllvm -ptsan-reoptimize=0 -mllvm -ptsan-preanalyze-loops=0 -S -emit-llvm -o - %s | FileCheck %s --check-prefix=LOOPHOIST
-// RUN: %clang_ptsan_plain -O1 -g -fno-discard-value-names -mllvm -ptsan-reoptimize=0 -mllvm -ptsan-preanalyze-loops=0 -mllvm -ptsan-no-loop-check-hoist -S -emit-llvm -o - %s | FileCheck %s --check-prefix=NOLOOPHOIST
-// RUN: %clang_ptsan_plain -O1 -g -fno-discard-value-names -mllvm -ptsan-reoptimize=0 -S -emit-llvm -o - %s | FileCheck %s --check-prefix=MERGE
-// RUN: %clang_ptsan_plain -O1 -g -fno-discard-value-names -mllvm -ptsan-reoptimize=0 -mllvm -ptsan-no-check-merge -S -emit-llvm -o - %s | FileCheck %s --check-prefix=NOMERGE
-// RUN: %clang_ptsan_plain -O1 -g -fno-discard-value-names -mllvm -ptsan-reoptimize=0 -S -emit-llvm -o - %s | FileCheck %s --check-prefix=FILTER
-// RUN: %clang_ptsan_plain -O1 -g -fno-discard-value-names -mllvm -ptsan-reoptimize=0 -mllvm -ptsan-no-filter-removable-checks -S -emit-llvm -o - %s | FileCheck %s --check-prefix=NOFILTER
-// RUN: %clang_ptsan_plain -O1 -g -fno-discard-value-names -mllvm -ptsan-reoptimize=0 -S -emit-llvm -o - %s | FileCheck %s --check-prefixes=STACKDEFAULT,STACK-DEFAULT
-// RUN: %clang_ptsan_plain -O1 -g -fno-discard-value-names -mllvm -ptsan-reoptimize=0 -mllvm -ptsan-no-stack-id-fast-path -S -emit-llvm -o - %s | FileCheck %s --check-prefix=NOSTACK
-// RUN: %clang_ptsan_plain -O1 -g -fno-discard-value-names -mllvm -ptsan-reoptimize=0 -mllvm -ptsan-no-opts -S -emit-llvm -o - %s | FileCheck %s --check-prefix=NOOPTSSTACK
+// RUN: %clang_ptsan_plain_ir -O1 -mllvm -ptsan-reoptimize=0 -mllvm -ptsan-preanalyze-loops=0 -o - %s | FileCheck %s --check-prefix=LOOPHOIST
+// RUN: %clang_ptsan_plain_ir -O1 -mllvm -ptsan-reoptimize=0 -mllvm -ptsan-preanalyze-loops=0 -mllvm -ptsan-no-loop-check-hoist -o - %s | FileCheck %s --check-prefix=NOLOOPHOIST
+// RUN: %clang_ptsan_plain_ir -O1 -mllvm -ptsan-reoptimize=0 -o - %s | FileCheck %s --check-prefix=MERGE
+// RUN: %clang_ptsan_plain_ir -O1 -mllvm -ptsan-reoptimize=0 -mllvm -ptsan-no-check-merge -o - %s | FileCheck %s --check-prefix=NOMERGE
+// RUN: %clang_ptsan_plain_ir -O1 -mllvm -ptsan-reoptimize=0 -o - %s | FileCheck %s --check-prefix=FILTER
+// RUN: %clang_ptsan_plain_ir -O1 -mllvm -ptsan-reoptimize=0 -mllvm -ptsan-no-filter-removable-checks -o - %s | FileCheck %s --check-prefix=NOFILTER
+// RUN: %clang_ptsan_plain_ir -O1 -mllvm -ptsan-reoptimize=0 -o - %s | FileCheck %s --check-prefixes=STACKDEFAULT,STACK-DEFAULT
+// RUN: %clang_ptsan_plain_ir -O1 -mllvm -ptsan-reoptimize=0 -mllvm -ptsan-no-stack-id-fast-path -o - %s | FileCheck %s --check-prefix=NOSTACK
+// RUN: %clang_ptsan_plain_ir -O1 -mllvm -ptsan-reoptimize=0 -mllvm -ptsan-no-opts -o - %s | FileCheck %s --check-prefix=NOOPTSSTACK
 
-// RUN: %clang_ptsan_plain -fsanitize-ptsan-32-bit-ids -DPTSAN_TEST_32_BIT_IDS -O1 -g -fno-discard-value-names -mllvm -ptsan-reoptimize=0 -S -emit-llvm -o - %s | FileCheck %s --check-prefixes=STACKDEFAULT,STACK-ID32
+// RUN: %clang_ptsan_id32_plain -O1 -g -fno-discard-value-names -mllvm -ptsan-reoptimize=0 -S -emit-llvm -o - %s | FileCheck %s --check-prefixes=STACKDEFAULT,STACK-ID32
 
 volatile char Sink;
 static const char ConstGlobal[16] = "abcdefghijklmn";

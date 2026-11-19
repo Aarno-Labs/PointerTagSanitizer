@@ -1,4 +1,4 @@
-; RUN: %opt_ptsan -ptsan-32-bit-ids -ptsan-strict-mode -ptsan-reoptimize=false %s | FileCheck %s
+; RUN: %opt_ptsan_id32_strict -ptsan-reoptimize=false %s | FileCheck %s
 ; RUN: %opt_ptsan -ptsan-reoptimize=false %s | FileCheck %s
 
 ; Shared glibc printf uses relative computed-goto tables. A label is a native

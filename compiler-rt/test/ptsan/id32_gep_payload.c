@@ -7,18 +7,19 @@
 // different live allocation. Keep advance in another translation unit: its
 // caller must not be able to recover the original ID by inlining the arithmetic.
 // Also check that proven payloads can still use tagged arithmetic.
+// DEFINE: %{compile} = %clang_raw -fsanitize=ptsan -fsanitize-ptsan-32-bit-ids -mllvm -ptsan-stop-after=late-optimization -S -emit-llvm
 // RUN: split-file %s %t
 // RUN: %clang_ptsan_id32 -O2 -I %S/Inputs %t/main.c %t/advance.c -o %t/test
 // RUN: %run %t/test
 // RUN: %clang_ptsan_id32 -O2 -mllvm -ptsan-no-opts -I %S/Inputs %t/main.c %t/advance.c -o %t/noopts
 // RUN: %run %t/noopts
-// RUN: %clang_raw -O2 -fno-discard-value-names -fsanitize=ptsan -fsanitize-ptsan-32-bit-ids -mllvm -ptsan-stop-after=late-optimization -S -emit-llvm %t/advance.c -o %t/anchors.ll
+// RUN: %{compile} -O2 -fno-discard-value-names %t/advance.c -o %t/anchors.ll
 // RUN: FileCheck %s --input-file=%t/anchors.ll
-// RUN: %clang_raw -O2 -fno-strict-overflow -fno-discard-value-names -fsanitize=ptsan -fsanitize-ptsan-32-bit-ids -mllvm -ptsan-stop-after=late-optimization -S -emit-llvm %t/advance.c -o %t/noninbounds.ll
+// RUN: %{compile} -O2 -fno-strict-overflow -fno-discard-value-names %t/advance.c -o %t/noninbounds.ll
 // RUN: FileCheck %s --input-file=%t/noninbounds.ll
 // RUN: %clang_ptsan_id32 -O2 -mllvm -ptsan-global-section=gep_payload %t/section.c -o %t/section
 // RUN: %run %t/section
-// RUN: %clang_raw -O2 -fsanitize=ptsan -fsanitize-ptsan-32-bit-ids -mllvm -ptsan-global-section=gep_payload -mllvm -ptsan-stop-after=late-optimization -S -emit-llvm %t/section.c -o %t/section.ll
+// RUN: %{compile} -O2 -mllvm -ptsan-global-section=gep_payload %t/section.c -o %t/section.ll
 // RUN: FileCheck %s --check-prefix=SECTION --input-file=%t/section.ll
 
 // CHECK-LABEL: define {{.*}} @advance(

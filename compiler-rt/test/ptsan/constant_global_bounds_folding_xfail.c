@@ -7,8 +7,7 @@
 // These accesses deliberately extend beyond SmallConstant itself. Shared IDs
 // require the segment's runtime bounds, so the old full-elision expectations
 // remain XFAIL. Keep them separate from stack and mutable-global coverage.
-// RUN: %clang_ptsan_plain -O1 -g -fno-discard-value-names \
-// RUN:   -S -emit-llvm -o - %s | FileCheck %s --check-prefix=DEFAULT
+// RUN: %clang_ptsan_plain_ir -O1 -o - %s | FileCheck %s --check-prefix=DEFAULT
 // RUN: %clang_ptsan_strict -O1 -g -fno-discard-value-names \
 // RUN:   --target=x86_64-unknown-linux-musl -S -emit-llvm -o - %s | \
 // RUN:   FileCheck %s --check-prefix=STRICT

@@ -1,6 +1,6 @@
 // REQUIRES: x86_64-target-arch
 // RUN: %clang_ptsan_plain -O2 -fno-discard-value-names -S -emit-llvm %s -o - | FileCheck %s
-// RUN: %clang_ptsan_plain -O2 -fsanitize-ptsan-32-bit-ids -fno-discard-value-names -S -emit-llvm %s -o - | FileCheck %s
+// RUN: %clang_ptsan_id32_plain -O2 -fno-discard-value-names -S -emit-llvm %s -o - | FileCheck %s
 // RUN: %clang_ptsan_id32_strict -O2 -fno-discard-value-names -S -emit-llvm %s -o - | FileCheck %s
 // RUN: %clang_ptsan_plain -O2 -fsanitize-ptsan-lam -fno-discard-value-names -S -emit-llvm %s -o - | FileCheck %s
 // RUN: %clang_ptsan -O2 -mllvm -ptsan-strip-ptrtoint -mllvm -ptsan-runtime-validate-arith -fno-discard-value-names -S -emit-llvm %s -o - | FileCheck %s --check-prefixes=CHECK,VALIDATE
@@ -110,7 +110,7 @@ int fs_load_pointer(fs_pointer *slot) { return **slot; }
 // Keep this separate from the strip-only checks: the pointer read from FS must
 // still receive an ordinary bounds check in the full instrumentation modes.
 // RUN: %clang_ptsan_plain -O2 -S -emit-llvm %s -o - | FileCheck %s --check-prefix=BOUNDS
-// RUN: %clang_ptsan_plain -O2 -fsanitize-ptsan-32-bit-ids -S -emit-llvm %s -o - | FileCheck %s --check-prefix=BOUNDS
+// RUN: %clang_ptsan_id32_plain -O2 -S -emit-llvm %s -o - | FileCheck %s --check-prefix=BOUNDS
 // BOUNDS-LABEL: define {{.*}}@fs_load_pointer(
 // BOUNDS: @ptsan_bounds
 // BOUNDS: @ptsan_complain

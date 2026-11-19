@@ -4,7 +4,7 @@
 // RUN: cat good.txt | FileCheck %s --check-prefix=GOOD
 // RUN: not ./%exe 20 2> bad.txt
 // RUN: cat bad.txt | FileCheck %s --check-prefix=BAD
-// RUN: %clang_ptsan_plain -O2 -g -fno-discard-value-names -S -emit-llvm -o - %s | FileCheck %s --check-prefix=IR
+// RUN: %clang_ptsan_plain_ir -O2 -o - %s | FileCheck %s --check-prefix=IR
 
 // BAD: Found bad POINT access
 // GOOD-NOT: Found bad POINT access

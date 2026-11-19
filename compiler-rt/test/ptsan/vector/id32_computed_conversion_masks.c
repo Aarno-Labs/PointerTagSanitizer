@@ -5,7 +5,7 @@
 //
 // REQUIRES: x86_64-target-arch
 // RUN: rm -rf %t && mkdir -p %t
-// RUN: %clang_ptsan_plain -fsanitize-ptsan-32-bit-ids -DPTSAN_TEST_32_BIT_IDS -O2 -march=skylake-avx512 -mllvm -ptsan-stop-after=late-optimization -S -emit-llvm %s -o %t/late.ll
+// RUN: %clang_ptsan_id32_plain -O2 -march=skylake-avx512 -mllvm -ptsan-stop-after=late-optimization -S -emit-llvm %s -o %t/late.ll
 // RUN: FileCheck %s < %t/late.ll
 // RUN: %clang_ptsan_id32 -O2 -march=skylake-avx512 -S -emit-llvm %s -o %t/runtime.ll
 // RUN: sed -E 's/"(target-cpu|target-features|tune-cpu)"="[^"]*"//g' %t/runtime.ll | %clang_ptsan_id32 -O2 -march=x86-64 -Xclang -disable-llvm-passes -x ir -o %t/test -

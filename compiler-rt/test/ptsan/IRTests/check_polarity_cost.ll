@@ -6,9 +6,9 @@
 ; RUN: %opt_ptsan -ptsan-no-opts -ptsan-stop-after=late-optimization %s | FileCheck %s --check-prefix=LATE
 ; RUN: %opt_ptsan -ptsan-no-opts -ptsan-stop-after=lowering %s | FileCheck %s --check-prefix=LOWER
 ; RUN: %opt_ptsan -ptsan-32-bit-ids -ptsan-no-opts -ptsan-stop-after=late-optimization %s | FileCheck %s --check-prefix=ID32-RAW
-; RUN: %opt_ptsan -ptsan-32-bit-ids -ptsan-strict-mode -ptsan-no-opts -ptsan-stop-after=late-optimization %s | FileCheck %s --check-prefix=ID32-TAGGED
-; RUN: %opt_ptsan -ptsan-32-bit-ids -ptsan-strict-mode -ptsan-support-indicator-bit -ptsan-no-opts -ptsan-stop-after=late-optimization %s | FileCheck %s --check-prefix=ID32-TAGGED
-; RUN: %opt_ptsan -ptsan-32-bit-ids -ptsan-strict-mode -ptsan-support-indicator-bit -ptsan-may-decode-raw -ptsan-no-opts -ptsan-stop-after=late-optimization %s | FileCheck %s --check-prefix=ID32-RAW
+; RUN: %opt_ptsan_id32_strict -ptsan-no-opts -ptsan-stop-after=late-optimization %s | FileCheck %s --check-prefix=ID32-TAGGED
+; RUN: %opt_ptsan_id32_strict -ptsan-support-indicator-bit -ptsan-no-opts -ptsan-stop-after=late-optimization %s | FileCheck %s --check-prefix=ID32-TAGGED
+; RUN: %opt_ptsan_id32_strict -ptsan-support-indicator-bit -ptsan-may-decode-raw -ptsan-no-opts -ptsan-stop-after=late-optimization %s | FileCheck %s --check-prefix=ID32-RAW
 ;
 ; Check the cost model, not just whether either representation can be checked.
 ; One base mask is cheaper than a retag, but repeating that mask inside a loop

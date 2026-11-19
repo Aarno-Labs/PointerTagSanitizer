@@ -13,10 +13,10 @@
 // RUN: FileCheck %s --check-prefix=GOOD --allow-empty < no-preanalysis-good.txt
 // RUN: not ./no-preanalysis bad 2> no-preanalysis-bad.txt
 // RUN: FileCheck %s --check-prefix=BAD < no-preanalysis-bad.txt
-// RUN: %clang_ptsan_plain -g -O3 -fno-vectorize -fno-slp-vectorize \
-// RUN:   -fno-discard-value-names -fsanitize-ptsan-runtime-validate \
+// RUN: %clang_ptsan_plain_ir -O3 -fno-vectorize -fno-slp-vectorize \
+// RUN:   -fsanitize-ptsan-runtime-validate \
 // RUN:   -mllvm -ptsan-abort-on-error -mllvm -ptsan-stack-temporal-safety=0 \
-// RUN:   -mllvm -ptsan-stop-after=optimization -S -emit-llvm -o - %s | \
+// RUN:   -mllvm -ptsan-stop-after=optimization -o - %s | \
 // RUN:   FileCheck %s --check-prefix=PREANALYSIS
 // RUN: %clang_ptsan_plain -g -O3 -fno-vectorize -fno-slp-vectorize \
 // RUN:   -fno-discard-value-names -fsanitize-ptsan-runtime-validate \

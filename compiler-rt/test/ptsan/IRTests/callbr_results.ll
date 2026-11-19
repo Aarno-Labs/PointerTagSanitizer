@@ -8,7 +8,7 @@
 ; RUN: %opt_ptsan -ptsan-no-opts -verify-each %s -o /dev/null
 ; RUN: %opt_ptsan -ptsan-32-bit-ids -verify-each %s -o /dev/null
 ; RUN: %opt_ptsan -ptsan-32-bit-ids -ptsan-stop-after=late-optimization -verify-each %s | FileCheck %s --check-prefix=ID32
-; RUN: %opt_ptsan -ptsan-32-bit-ids -ptsan-strict-mode -verify-each %s -o /dev/null
+; RUN: %opt_ptsan_id32_strict -verify-each %s -o /dev/null
 ; RUN: opt -passes=ptsan-id-strip -verify-each -S %s | FileCheck %s --check-prefix=STRIP
 ; RUN: opt -passes=ptsan-id-strip -ptsan-32-bit-ids -verify-each -S %s -o /dev/null
 

@@ -1,6 +1,9 @@
+// DEFINE: %{compile} = %clang_ptsan -fno-unsafe-math-optimizations -fcommon \
+// DEFINE:   -mllvm -ptsan-reoptimize -mllvm -ptsan-clear-ids-on-arith=0 -mllvm -ptsan-clear-ids-on-cmp=0 \
+// DEFINE:   -mllvm -ptsan-stack-temporal-safety=0 -mllvm -ptsan-preanalyze-loops=0
 // RUN: rm -rf %t && mkdir -p %t && cd %t
-// RUN: %clang_ptsan -O3 -g -fno-discard-value-names -fno-unsafe-math-optimizations -fcommon -mllvm -ptsan-reoptimize -mllvm -ptsan-clear-ids-on-arith=0 -mllvm -ptsan-clear-ids-on-cmp=0 -mllvm -ptsan-stack-temporal-safety=0 -mllvm -ptsan-preanalyze-loops=0 -fsanitize-ptsan-runtime-validate -mllvm -ptsan-print-stats -o loop-hoist %s
-// RUN: %clang_ptsan -O3 -g -fno-discard-value-names -fno-unsafe-math-optimizations -fcommon -mllvm -ptsan-reoptimize -mllvm -ptsan-clear-ids-on-arith=0 -mllvm -ptsan-clear-ids-on-cmp=0 -mllvm -ptsan-stack-temporal-safety=0 -mllvm -ptsan-preanalyze-loops=0 -mllvm -ptsan-no-loop-check-hoist -fsanitize-ptsan-runtime-validate -mllvm -ptsan-print-stats -o no-loop-hoist %s
+// RUN: %{compile} -O3 -o loop-hoist %s
+// RUN: %{compile} -O3 -mllvm -ptsan-no-loop-check-hoist -o no-loop-hoist %s
 // RUN: ./loop-hoist 4 1 2> loop.good.err && FileCheck %s --check-prefixes=GOOD,FAST < loop.good.err
 // RUN: not ./loop-hoist 5 1 2> loop.bad.err
 // RUN: FileCheck %s --check-prefix=BAD < loop.bad.err

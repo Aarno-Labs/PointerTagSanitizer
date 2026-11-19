@@ -1,7 +1,6 @@
 // RUN: rm -rf %t && mkdir -p %t && cd %t
-// RUN: %clang_ptsan_plain -O2 -g -fno-discard-value-names \
+// RUN: %clang_ptsan -O2 \
 // RUN:   -fno-vectorize -fno-slp-vectorize -fno-unroll-loops \
-// RUN:   -fsanitize-ptsan-runtime-validate -mllvm -ptsan-print-stats \
 // RUN:   -o %exe %s
 // RUN: ./%exe 4 2> good.err && FileCheck %s --check-prefixes=GOOD,STATS < good.err
 // RUN: not ./%exe 5 2> bad.err

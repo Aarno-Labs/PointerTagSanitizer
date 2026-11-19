@@ -1,27 +1,28 @@
-// RUN: %clang_ptsan_plain -O1 -S -emit-llvm -o - %s | FileCheck %s --check-prefix=DEFAULT
-// RUN: %clang_ptsan_plain -O1 -S -emit-llvm -mllvm -ptsan-id-bucket-size=64 -mllvm -ptsan-stack-id-thread-buckets=3 -o - %s | FileCheck %s --check-prefix=CUSTOM
-// RUN: not %clang_ptsan_plain -O1 -S -emit-llvm -mllvm -ptsan-id-bucket-size=0 -o - %s 2>&1 | FileCheck %s --check-prefix=BAD-SIZE
-// RUN: not %clang_ptsan_plain -O1 -S -emit-llvm -mllvm -ptsan-id-bucket-size=65 -o - %s 2>&1 | FileCheck %s --check-prefix=BAD-SIZE
-// RUN: not %clang_ptsan_plain -O1 -S -emit-llvm -mllvm -ptsan-id-bucket-size=1 -mllvm -ptsan-stack-id-thread-buckets=0 -o - %s 2>&1 | FileCheck %s --check-prefix=BAD-SIZE
-// RUN: not %clang_ptsan_plain -O1 -S -emit-llvm -mllvm -ptsan-id-bucket-size=32 -o - %s 2>&1 | FileCheck %s --check-prefix=BAD-SIZE
-// RUN: not %clang_ptsan_plain -O1 -S -emit-llvm -mllvm -ptsan-id-bucket-size=63 -o - %s 2>&1 | FileCheck %s --check-prefix=BAD-SIZE
-// RUN: not %clang_ptsan_plain -fsanitize-ptsan-32-bit-ids -O1 -S -emit-llvm -mllvm -ptsan-id-bucket-size=32 -o - %s 2>&1 | FileCheck %s --check-prefix=BAD-SIZE
+// DEFINE: %{ir} = -S -emit-llvm -o - %s
+// RUN: %clang_ptsan_plain -O1 %{ir} | FileCheck %s --check-prefix=DEFAULT
+// RUN: %clang_ptsan_plain -O1 %{ir} -mllvm -ptsan-id-bucket-size=64 -mllvm -ptsan-stack-id-thread-buckets=3 | FileCheck %s --check-prefix=CUSTOM
+// RUN: not %clang_ptsan_plain -O1 %{ir} -mllvm -ptsan-id-bucket-size=0 2>&1 | FileCheck %s --check-prefix=BAD-SIZE
+// RUN: not %clang_ptsan_plain -O1 %{ir} -mllvm -ptsan-id-bucket-size=65 2>&1 | FileCheck %s --check-prefix=BAD-SIZE
+// RUN: not %clang_ptsan_plain -O1 %{ir} -mllvm -ptsan-id-bucket-size=1 -mllvm -ptsan-stack-id-thread-buckets=0 2>&1 | FileCheck %s --check-prefix=BAD-SIZE
+// RUN: not %clang_ptsan_plain -O1 %{ir} -mllvm -ptsan-id-bucket-size=32 2>&1 | FileCheck %s --check-prefix=BAD-SIZE
+// RUN: not %clang_ptsan_plain -O1 %{ir} -mllvm -ptsan-id-bucket-size=63 2>&1 | FileCheck %s --check-prefix=BAD-SIZE
+// RUN: not %clang_ptsan_id32_plain -O1 %{ir} -mllvm -ptsan-id-bucket-size=32 2>&1 | FileCheck %s --check-prefix=BAD-SIZE
 
-// RUN: %clang_ptsan_plain -fsanitize-ptsan-32-bit-ids -DPTSAN_TEST_32_BIT_IDS -O1 -S -emit-llvm -o - %s | FileCheck %s --check-prefix=ID32
-// RUN: %clang_ptsan_plain -fsanitize-ptsan-32-bit-ids -O1 -S -emit-llvm -mllvm -ptsan-id-bucket-size=512 -mllvm -ptsan-stack-id-thread-buckets=12 -o - %s | FileCheck %s --check-prefix=DEFAULT
-// RUN: %clang_ptsan_plain -fsanitize-ptsan-32-bit-ids -O1 -S -emit-llvm -mllvm -ptsan-stack-id-thread-buckets=0 -o - %s | FileCheck %s --check-prefix=ZERO
+// RUN: %clang_ptsan_id32_plain -O1 %{ir} | FileCheck %s --check-prefix=ID32
+// RUN: %clang_ptsan_id32_plain -O1 %{ir} -mllvm -ptsan-id-bucket-size=512 -mllvm -ptsan-stack-id-thread-buckets=12 | FileCheck %s --check-prefix=DEFAULT
+// RUN: %clang_ptsan_id32_plain -O1 %{ir} -mllvm -ptsan-stack-id-thread-buckets=0 | FileCheck %s --check-prefix=ZERO
 
 // Every bucket can be reserved; only requests beyond the namespace fail.
-// RUN: not %clang_ptsan_plain -O1 -S -emit-llvm -mllvm -ptsan-id-bucket-size=64 -mllvm -ptsan-stack-id-thread-buckets=1025 -o - %s 2>&1 | FileCheck %s --check-prefix=BAD-RANGE
+// RUN: not %clang_ptsan_plain -O1 %{ir} -mllvm -ptsan-id-bucket-size=64 -mllvm -ptsan-stack-id-thread-buckets=1025 2>&1 | FileCheck %s --check-prefix=BAD-RANGE
 // RUN: %clang_ptsan_plain -O1 -S -emit-llvm -mllvm -ptsan-id-bucket-size=32768 -mllvm -ptsan-stack-id-thread-buckets=1 -o /dev/null %s
-// RUN: not %clang_ptsan_plain -O1 -S -emit-llvm -mllvm -ptsan-stack-id-thread-buckets=129 -o - %s 2>&1 | FileCheck %s --check-prefix=BAD-RANGE
-// RUN: %clang_ptsan_plain -O1 -S -emit-llvm -mllvm -ptsan-stack-id-thread-buckets=128 -o - %s | FileCheck %s --check-prefix=MAX-ID16
-// RUN: not %clang_ptsan_plain -fsanitize-ptsan-32-bit-ids -O1 -S -emit-llvm -mllvm -ptsan-stack-id-thread-buckets=32769 -o - %s 2>&1 | FileCheck %s --check-prefix=BAD-RANGE
-// RUN: %clang_ptsan_plain -fsanitize-ptsan-32-bit-ids -O1 -S -emit-llvm -mllvm -ptsan-stack-id-thread-buckets=32768 -o - %s | FileCheck %s --check-prefix=MAX-ID32
-// RUN: not %clang_ptsan_id32_strict -O1 -S -emit-llvm -mllvm -ptsan-stack-id-thread-buckets=65537 -o - %s 2>&1 | FileCheck %s --check-prefix=BAD-RANGE
-// RUN: %clang_ptsan_id32_strict -O1 -S -emit-llvm -mllvm -ptsan-stack-id-thread-buckets=65536 -o - %s | FileCheck %s --check-prefix=MAX-STRICT-ID32
-// RUN: not %clang_ptsan_id32_strict -O1 -S -emit-llvm -mllvm -ptsan-support-indicator-bit -mllvm -ptsan-stack-id-thread-buckets=32769 -o - %s 2>&1 | FileCheck %s --check-prefix=BAD-RANGE
-// RUN: %clang_ptsan_plain -O1 -S -emit-llvm -mllvm -ptsan-id-bucket-size=32768 -mllvm -ptsan-stack-id-thread-buckets=0 -o - %s | FileCheck %s --check-prefix=WIDE-ZERO
+// RUN: not %clang_ptsan_plain -O1 %{ir} -mllvm -ptsan-stack-id-thread-buckets=129 2>&1 | FileCheck %s --check-prefix=BAD-RANGE
+// RUN: %clang_ptsan_plain -O1 %{ir} -mllvm -ptsan-stack-id-thread-buckets=128 | FileCheck %s --check-prefix=MAX-ID16
+// RUN: not %clang_ptsan_id32_plain -O1 %{ir} -mllvm -ptsan-stack-id-thread-buckets=32769 2>&1 | FileCheck %s --check-prefix=BAD-RANGE
+// RUN: %clang_ptsan_id32_plain -O1 %{ir} -mllvm -ptsan-stack-id-thread-buckets=32768 | FileCheck %s --check-prefix=MAX-ID32
+// RUN: not %clang_ptsan_id32_strict -O1 %{ir} -mllvm -ptsan-stack-id-thread-buckets=65537 2>&1 | FileCheck %s --check-prefix=BAD-RANGE
+// RUN: %clang_ptsan_id32_strict -O1 %{ir} -mllvm -ptsan-stack-id-thread-buckets=65536 | FileCheck %s --check-prefix=MAX-STRICT-ID32
+// RUN: not %clang_ptsan_id32_strict -O1 %{ir} -mllvm -ptsan-support-indicator-bit -mllvm -ptsan-stack-id-thread-buckets=32769 2>&1 | FileCheck %s --check-prefix=BAD-RANGE
+// RUN: %clang_ptsan_plain -O1 %{ir} -mllvm -ptsan-id-bucket-size=32768 -mllvm -ptsan-stack-id-thread-buckets=0 | FileCheck %s --check-prefix=WIDE-ZERO
 
 // Explicit sizes override mode defaults; disabling reservations keeps the size.
 

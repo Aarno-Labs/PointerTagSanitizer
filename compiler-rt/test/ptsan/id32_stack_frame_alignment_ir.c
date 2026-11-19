@@ -3,7 +3,7 @@
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
-// RUN: %clang_ptsan_plain -fsanitize-ptsan-32-bit-ids -O1 -g -fno-discard-value-names -S -emit-llvm %s -o - | FileCheck %s --implicit-check-not=has.stack.id.room --implicit-check-not='call i32 @ptsan_refill_stack_origins' --implicit-check-not='load ptr, ptr @ptsan_stack_origin_next'
+// RUN: %clang_ptsan_id32_plain -O1 -g -fno-discard-value-names -S -emit-llvm %s -o - | FileCheck %s --implicit-check-not=has.stack.id.room --implicit-check-not='call i32 @ptsan_refill_stack_origins' --implicit-check-not='load ptr, ptr @ptsan_stack_origin_next'
 
 extern void escape(void *);
 

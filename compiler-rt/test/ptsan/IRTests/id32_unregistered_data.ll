@@ -6,7 +6,7 @@
 ; Disabling global instrumentation leaves this data symbol without an ID.
 ; Unlike a function symbol or null, it must not bypass strict encoding just
 ; because its ID is constant zero. Non-strict mode retains raw passthrough.
-; RUN: %opt_ptsan -ptsan-32-bit-ids -ptsan-instrument-globals=false -ptsan-strict-mode -ptsan-reoptimize=false %s | FileCheck %s --check-prefix=STRICT
+; RUN: %opt_ptsan_id32_strict -ptsan-instrument-globals=false -ptsan-reoptimize=false %s | FileCheck %s --check-prefix=STRICT
 ; RUN: %opt_ptsan -ptsan-32-bit-ids -ptsan-instrument-globals=false -ptsan-reoptimize=false %s | FileCheck %s --check-prefix=NONSTRICT
 
 target triple = "x86_64-unknown-linux-gnu"

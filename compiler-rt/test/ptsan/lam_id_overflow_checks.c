@@ -5,7 +5,7 @@
 
 // REQUIRES: ptsan-lam-u48-runtime
 // RUN: rm -rf %t && mkdir -p %t && cd %t
-// RUN: %clang_ptsan_plain -g -O2 -fno-discard-value-names -fsanitize-ptsan-lam -fsanitize-ptsan-runtime-validate -mllvm -ptsan-print-stats -mllvm -ptsan-instrument-globals=0 -mllvm -ptsan-randomize-ids=0 -mllvm -ptsan-id-bucket-size=512 -mllvm -ptsan-stack-id-thread-buckets=12 -I%crt_src/include -o %exe %s
+// RUN: %clang_ptsan -O2 -fsanitize-ptsan-lam -mllvm -ptsan-instrument-globals=0 -mllvm -ptsan-randomize-ids=0 -mllvm -ptsan-id-bucket-size=512 -mllvm -ptsan-stack-id-thread-buckets=12 -I%crt_src/include -o %exe %s
 // RUN: ./%exe 2> err.txt
 // RUN: FileCheck %s < err.txt
 

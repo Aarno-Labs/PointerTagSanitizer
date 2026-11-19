@@ -1,7 +1,7 @@
-// RUN: %clang_ptsan_plain -O2 -g -fno-discard-value-names -fno-vectorize -fno-slp-vectorize -fno-unroll-loops -mllvm -ptsan-reoptimize=0 -S -emit-llvm -o - %s | FileCheck %s
-// RUN: %clang_ptsan_plain -O2 -g -fno-discard-value-names -fno-vectorize -fno-slp-vectorize -fno-unroll-loops -mllvm -ptsan-reoptimize=0 -mllvm -ptsan-stop-after=optimization -S -emit-llvm -o - %s | FileCheck %s --check-prefix=SUMMARY
+// RUN: %clang_ptsan_plain_ir -O2 -fno-vectorize -fno-slp-vectorize -fno-unroll-loops -mllvm -ptsan-reoptimize=0 -o - %s | FileCheck %s
+// RUN: %clang_ptsan_plain_ir -O2 -fno-vectorize -fno-slp-vectorize -fno-unroll-loops -mllvm -ptsan-reoptimize=0 -mllvm -ptsan-stop-after=optimization -o - %s | FileCheck %s --check-prefix=SUMMARY
 // RUN: rm -rf %t && mkdir -p %t && cd %t
-// RUN: %clang_ptsan_plain -O2 -g -fno-discard-value-names -fno-vectorize -fno-slp-vectorize -fno-unroll-loops -fsanitize-ptsan-runtime-validate -mllvm -ptsan-print-stats -o %exe %s
+// RUN: %clang_ptsan -O2 -fno-vectorize -fno-slp-vectorize -fno-unroll-loops -o %exe %s
 // RUN: ./%exe 4 2> good.err && FileCheck %s --check-prefixes=GOOD,STATS < good.err
 // RUN: not ./%exe 5 2> bad.err
 // RUN: FileCheck %s --check-prefix=BAD < bad.err

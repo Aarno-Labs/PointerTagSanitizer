@@ -3,7 +3,7 @@
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
-// RUN: %clang_raw -O1 -fsanitize=ptsan -fsanitize-ptsan-strict-mode -c %s -o %t.o
+// RUN: %clang_ptsan_strict -O1 -c %s -o %t.o
 
 // Reproduces the failure in PHP's asm-goto arithmetic helpers. Bounds for p
 // must be loaded after the asm, but callbr has no insertion point after it in

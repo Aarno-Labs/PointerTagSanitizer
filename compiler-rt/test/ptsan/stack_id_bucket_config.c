@@ -1,22 +1,23 @@
 // Bucket ownership is exclusive; zero reserved buckets uses the slow allocator.
+// DEFINE: %{bucket_flags} = -g -pthread -mllvm -ptsan-stack-temporal-safety=0 -mllvm -ptsan-instrument-globals=0
 // RUN: rm -rf %t && mkdir -p %t && cd %t
-// RUN: %clang_ptsan_plain -g -O2 -pthread -mllvm -ptsan-stack-temporal-safety=0 -mllvm -ptsan-instrument-globals=0 -mllvm -ptsan-id-bucket-size=64 -mllvm -ptsan-stack-id-thread-buckets=2 -o two %s
+// RUN: %clang_ptsan_plain -O2 %{bucket_flags} -mllvm -ptsan-id-bucket-size=64 -mllvm -ptsan-stack-id-thread-buckets=2 -o two %s
 // RUN: ./two two > two.out 2> two.err
 // RUN: FileCheck %s --check-prefix=TWO < two.out
-// RUN: %clang_ptsan_plain -g -O2 -pthread -mllvm -ptsan-stack-temporal-safety=0 -mllvm -ptsan-instrument-globals=0 -mllvm -ptsan-stack-id-thread-buckets=0 -o zero %s
+// RUN: %clang_ptsan_plain -O2 %{bucket_flags} -mllvm -ptsan-stack-id-thread-buckets=0 -o zero %s
 // RUN: ./zero zero > zero.out 2> zero.err
 // RUN: FileCheck %s --check-prefix=ZERO < zero.out
-// RUN: %clang_ptsan_plain -g -O2 -pthread -mllvm -ptsan-stack-temporal-safety=0 -mllvm -ptsan-instrument-globals=0 -mllvm -ptsan-randomize-ids=0 -mllvm -ptsan-stack-id-thread-buckets=0 -o zero_sequential %s
+// RUN: %clang_ptsan_plain -O2 %{bucket_flags} -mllvm -ptsan-randomize-ids=0 -mllvm -ptsan-stack-id-thread-buckets=0 -o zero_sequential %s
 // RUN: ./zero_sequential zero | FileCheck %s --check-prefix=ZERO
-// RUN: %clang_ptsan_plain -g -O2 -pthread -mllvm -ptsan-stack-temporal-safety=0 -mllvm -ptsan-instrument-globals=0 -mllvm -ptsan-id-bucket-size=64 -mllvm -ptsan-stack-id-thread-buckets=129 -o many %s
+// RUN: %clang_ptsan_plain -O2 %{bucket_flags} -mllvm -ptsan-id-bucket-size=64 -mllvm -ptsan-stack-id-thread-buckets=129 -o many %s
 // RUN: ./many many | FileCheck %s --check-prefix=MANY
-// RUN: %clang_ptsan_plain -g -O2 -pthread -mllvm -ptsan-stack-temporal-safety=0 -mllvm -ptsan-instrument-globals=0 -mllvm -ptsan-randomize-ids=0 -mllvm -ptsan-id-bucket-size=64 -mllvm -ptsan-stack-id-thread-buckets=129 -o many_sequential %s
+// RUN: %clang_ptsan_plain -O2 %{bucket_flags} -mllvm -ptsan-randomize-ids=0 -mllvm -ptsan-id-bucket-size=64 -mllvm -ptsan-stack-id-thread-buckets=129 -o many_sequential %s
 // RUN: ./many_sequential many | FileCheck %s --check-prefix=MANY
-// RUN: %clang_ptsan_plain -fsanitize-ptsan-32-bit-ids -DPTSAN_TEST_32_BIT_IDS -g -O2 -pthread -mllvm -ptsan-stack-temporal-safety=0 -mllvm -ptsan-instrument-globals=0 -mllvm -ptsan-id-bucket-size=64 -mllvm -ptsan-stack-id-thread-buckets=129 -o many_id32 %s
+// RUN: %clang_ptsan_id32_plain -O2 %{bucket_flags} -mllvm -ptsan-id-bucket-size=64 -mllvm -ptsan-stack-id-thread-buckets=129 -o many_id32 %s
 // RUN: ./many_id32 many | FileCheck %s --check-prefix=MANY
 // RUN: %clang_ptsan_plain -g -O2 -pthread -mllvm -ptsan-id-bucket-size=131072 -mllvm -ptsan-stack-id-thread-buckets=0 -o no_chunks %s
 // A whole ID16 namespace fits one bucket, with only zero and fallback skipped.
-// RUN: %clang_ptsan_plain -g -O2 -pthread -mllvm -ptsan-stack-temporal-safety=0 -mllvm -ptsan-instrument-globals=0 -mllvm -ptsan-id-bucket-size=65536 -mllvm -ptsan-stack-id-thread-buckets=0 -o full_namespace %s
+// RUN: %clang_ptsan_plain -O2 %{bucket_flags} -mllvm -ptsan-id-bucket-size=65536 -mllvm -ptsan-stack-id-thread-buckets=0 -o full_namespace %s
 // RUN: ./full_namespace zero | FileCheck %s --check-prefix=ZERO
 // RUN: not ./no_chunks 2> no_chunks.err
 // RUN: FileCheck %s --check-prefix=NO-CHUNKS < no_chunks.err
