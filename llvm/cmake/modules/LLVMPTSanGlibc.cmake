@@ -15,6 +15,7 @@ find_package(BISON 3.0 REQUIRED)
 set(PTSAN_GLIBC_MODES
   "strict;id32-strict;id32-nonstrict;id32-strict-shared;id32-nonstrict-shared" CACHE STRING
   "Instrumented glibc modes: strict, nonstrict, id32-strict, id32-nonstrict, id32-strict-shared, id32-nonstrict-shared")
+set(glibc_build_modes ${PTSAN_GLIBC_MODES})
 foreach(mode IN LISTS PTSAN_GLIBC_MODES)
   if(NOT mode MATCHES "^(strict|nonstrict|id32-(strict|nonstrict)(-shared)?)$")
     message(FATAL_ERROR "Unsupported PTSAN_GLIBC_MODES entry '${mode}'")
@@ -22,11 +23,10 @@ foreach(mode IN LISTS PTSAN_GLIBC_MODES)
   # Shared builds use the matching static math and unwind libraries.
   if(mode MATCHES "-shared$")
     string(REGEX REPLACE "-shared$" "" static_mode "${mode}")
-    if(NOT static_mode IN_LIST PTSAN_GLIBC_MODES)
-      message(FATAL_ERROR "${mode} also requires ${static_mode}")
-    endif()
+    list(APPEND glibc_build_modes "${static_mode}")
   endif()
 endforeach()
+list(REMOVE_DUPLICATES glibc_build_modes)
 
 if(NOT EXISTS "${PTSAN_GLIBC_SOURCE_DIR}/configure")
   message(FATAL_ERROR "PTSAN_GLIBC_SOURCE_DIR must name a glibc 2.43 source tree")
@@ -176,7 +176,7 @@ install(DIRECTORY "${ptsan_glibc_runtime}/lib/linux/"
     PATTERN "ptsan-init-ro.ld" PATTERN "*_lam_*" EXCLUDE)
 
 add_custom_target(ptsan-glibc)
-foreach(mode IN LISTS PTSAN_GLIBC_MODES)
+foreach(mode IN LISTS glibc_build_modes)
   set(shared FALSE)
   set(strict FALSE)
   set(flags "-fsanitize=ptsan")
@@ -205,7 +205,7 @@ foreach(mode IN LISTS PTSAN_GLIBC_MODES)
 
   if(NOT shared)
     set(cxx_flags "--config=${LLVM_RUNTIME_OUTPUT_INTDIR}/ptsan-glibc-plain.cfg ${flags}")
-    ptsan_add_cmake_project(ptsan-glibc-${mode}-cxx "${ptsan_source}/runtimes"
+    ptsan_add_cmake_project(ptsan-glibc-${mode}-unwind "${ptsan_source}/runtimes"
       "${root}/cxx-build" "${ptsan_caches}/PTSan-instrumented-glibc-cxx.cmake"
       DEPENDS ptsan-glibc-plain
       CMAKE_ARGS "-DCMAKE_C_FLAGS=${cxx_flags}" "-DCMAKE_CXX_FLAGS=${cxx_flags}"
@@ -213,23 +213,37 @@ foreach(mode IN LISTS PTSAN_GLIBC_MODES)
         -DCMAKE_INSTALL_PREFIX=${root}/cxx
       CONFIGURE_DEPENDS "${ptsan_glibc_plain_config}"
         "${ptsan_glibc_scripts}/LLVMPTSanConfigureUnwind.cmake"
-      TARGETS ${ptsan_cxx_targets})
+      TARGETS install-unwind)
     install(DIRECTORY "${root}/cxx/" DESTINATION "${ptsan_install_root}/glibc-${mode}/cxx"
       COMPONENT ptsan-dependencies)
   endif()
 
   include("${ptsan_glibc_scripts}/LLVMPTSanGlibcConfigs.cmake")
   add_custom_target(ptsan-glibc-${mode}
-    DEPENDS ptsan-glibc-${mode}-libc ptsan-glibc-runtime ptsan-glibc-${static_mode}-cxx)
+    DEPENDS ptsan-glibc-${mode}-libc ptsan-glibc-runtime)
+  if(strict OR shared)
+    add_dependencies(ptsan-glibc-${mode} ptsan-glibc-${static_mode}-unwind)
+  endif()
   if(shared)
     add_dependencies(ptsan-glibc-${mode} ptsan-glibc-${static_mode}-libc)
+    add_custom_target(ptsan-glibc-${mode}-cxx
+      DEPENDS ptsan-glibc-${mode} ptsan-glibc-${static_mode}-cxx)
+  else()
+    # Build C++ in the same runtimes tree after its unwinder is installed.
+    add_custom_target(ptsan-glibc-${mode}-cxx
+      COMMAND ${CMAKE_COMMAND} -E env --unset=DESTDIR
+        ${CMAKE_COMMAND} --build "${root}/cxx-build" --target install-cxxabi install-cxx
+      DEPENDS ptsan-glibc-${mode} ptsan-glibc-${mode}-unwind
+      USES_TERMINAL VERBATIM)
   endif()
   set_target_properties(ptsan-glibc-${mode} PROPERTIES
     PTSAN_GLIBC_COMPILER "${ptsan_clang}"
     PTSAN_GLIBC_CONFIG "${LLVM_RUNTIME_OUTPUT_INTDIR}/ptsan-glibc-${mode}")
   install(DIRECTORY "${root}/libc/" DESTINATION "${ptsan_install_root}/glibc-${mode}/libc"
     USE_SOURCE_PERMISSIONS COMPONENT ptsan-dependencies)
-  add_dependencies(ptsan-glibc ptsan-glibc-${mode})
+  if(mode IN_LIST PTSAN_GLIBC_MODES)
+    add_dependencies(ptsan-glibc ptsan-glibc-${mode}-cxx)
+  endif()
 endforeach()
 add_dependencies(ptsan-dependencies ptsan-glibc)
 
