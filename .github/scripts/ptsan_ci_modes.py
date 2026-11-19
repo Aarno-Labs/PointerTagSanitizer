@@ -34,7 +34,7 @@ CONFIGURATIONS = {
                                    "--config=ptsan-musl-nonstrict.cfg", musl=True),
     "musl-strict": Configuration("--config=ptsan-musl-strict-c.cfg",
                                 "--config=ptsan-musl-strict.cfg", musl=True, strict=True),
-    "glibc-lam": Configuration("-fsanitize=ptsan -fsanitize-ptsan-use-full-wrappers -fsanitize-ptsan-lam",
+    "glibc-lam": Configuration("-fsanitize=ptsan -fsanitize-ptsan-use-full-wrappers -mllvm -ptsan-lam",
                               "--config=ptsan-glibc-lam.cfg"),
     "musl-nonstrict-lam": Configuration("--config=ptsan-musl-nonstrict-lam-c.cfg",
                                        "--config=ptsan-musl-nonstrict-lam.cfg", musl=True),

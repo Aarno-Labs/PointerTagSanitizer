@@ -23,7 +23,7 @@ public:
   void initialize(u32 Size) {
     CHECK(Size && IsPowerOfTwo(Size));
     BucketSize = Size;
-    BucketCount = (NumIDs - PTSAN_ID_SPACE_BEGIN) / BucketSize;
+    BucketCount = (getIDSpaceSize() - PTSAN_ID_SPACE_BEGIN) / BucketSize;
     if (!BucketCount) {
       Printf("PTSan ID bucket size exceeds usable ID space\n");
       internal__exit(1);
@@ -63,7 +63,7 @@ public:
     // buckets. Every other ID remains available, including the namespace's
     // final bucket.
     return {(PTSanID)Max(Start, u64{1}),
-            Min(Start + BucketSize, (u64)LastIDNo + 1)};
+            Min(Start + BucketSize, getIDSpaceSize() - 1)};
   }
 
   // Signals must be blocked by the caller. Prefer a recycled candidate pool

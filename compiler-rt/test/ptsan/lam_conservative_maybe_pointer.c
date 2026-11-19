@@ -9,7 +9,7 @@
 // RUN: rm -rf %t && mkdir -p %t && cd %t
 // RUN: %clang_ptsan -g -O2 -mllvm -ptsan-quiet-errors -o %exe.ptsan %s
 // RUN: ./%exe.ptsan | FileCheck %s
-// RUN: %clang_ptsan -g -O2 -mllvm -ptsan-quiet-errors -fsanitize-ptsan-lam -o %exe.lam %s
+// RUN: %clang_ptsan -g -O2 -mllvm -ptsan-quiet-errors -mllvm -ptsan-lam -o %exe.lam %s
 // RUN: ./%exe.lam | FileCheck %s
 
 // CHECK: hits=0

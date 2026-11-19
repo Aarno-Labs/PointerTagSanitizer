@@ -17,7 +17,6 @@
 #include "sanitizer_common/sanitizer_common.h"
 #include "sanitizer_common/sanitizer_libc.h"
 
-//#define PTSAN_LAM
 SANITIZER_INTERFACE_ATTRIBUTE
 extern int ClLAM;
 

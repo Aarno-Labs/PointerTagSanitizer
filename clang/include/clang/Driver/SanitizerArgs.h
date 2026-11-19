@@ -80,7 +80,6 @@ class SanitizerArgs {
   bool PTSanUseFullWrappers = false;
   bool PTSan32BitIDs = false;
   bool PTSanStrictMode = false;
-  bool PTSanLAM = false;
   bool PTSanRuntimeValidate = false;
   llvm::AsanDetectStackUseAfterReturnMode AsanUseAfterReturn =
       llvm::AsanDetectStackUseAfterReturnMode::Invalid;
@@ -126,7 +125,6 @@ public:
   bool usesPTSanFullWrappers() const { return PTSanUseFullWrappers; }
   bool usesPTSan32BitIDs() const { return PTSan32BitIDs; }
   bool usesPTSanStrictMode() const { return PTSanStrictMode; }
-  bool usesPTSanLAM() const { return PTSanLAM; }
   bool needsPTSanValidationRt() const { return PTSanRuntimeValidate; }
   bool needsSafeStackRt() const { return SafeStackRuntime; }
   bool needsCfiCrossDsoRt() const;

@@ -2640,10 +2640,6 @@ def fsanitize_ptsan_strict_mode : Flag<["-"], "fsanitize-ptsan-strict-mode">,
     Group<f_clang_Group>, HelpText<"Enable strict PTSan checking">;
 def fno_sanitize_ptsan_strict_mode : Flag<["-"], "fno-sanitize-ptsan-strict-mode">,
     Group<f_clang_Group>, HelpText<"Disable strict PTSan checking">;
-def fsanitize_ptsan_lam : Flag<["-"], "fsanitize-ptsan-lam">,
-    Group<f_clang_Group>, HelpText<"Enable LAM-compatible PTSan encoding">;
-def fno_sanitize_ptsan_lam : Flag<["-"], "fno-sanitize-ptsan-lam">,
-    Group<f_clang_Group>, HelpText<"Disable LAM-compatible PTSan encoding">;
 def fsanitize_ptsan_runtime_validate : Flag<["-"], "fsanitize-ptsan-runtime-validate">,
     Group<f_clang_Group>, HelpText<"Enable PTSan runtime validation">;
 def fno_sanitize_ptsan_runtime_validate : Flag<["-"], "fno-sanitize-ptsan-runtime-validate">,

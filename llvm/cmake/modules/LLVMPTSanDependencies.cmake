@@ -141,7 +141,7 @@ foreach(ptsan_glibc_variant IN LISTS ptsan_glibc_variants)
     -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY
     -DCMAKE_SHARED_LINKER_FLAGS_RELEASE=-Wl,-z,undefs)
   if(ptsan_glibc_variant STREQUAL "glibc-lam")
-    set(ptsan_glibc_encoding_flags "-fsanitize-ptsan-lam")
+    set(ptsan_glibc_encoding_flags "-mllvm -ptsan-lam")
   elseif(ptsan_glibc_variant STREQUAL "glibc-id32")
     set(ptsan_glibc_encoding_flags
       "-fsanitize-ptsan-32-bit-ids -mllvm -ptsan-stack-temporal-safety=${PTSAN_ID32_STACK_TEMPORAL_SAFETY}")
@@ -343,7 +343,7 @@ install(DIRECTORY "${ptsan_musl_runtime_root}/lib/linux/"
   DESTINATION "${ptsan_install_root}/musl-runtime/lib/linux"
   COMPONENT ptsan-dependencies
   FILES_MATCHING PATTERN "libclang_rt.ptsan*_musl*.a*"
-    PATTERN "libclang_rt.builtins*.a" PATTERN "ptsan-init-ro.ld")
+    PATTERN "libclang_rt.builtins*.a" PATTERN "ptsan-init-ro.ld" PATTERN "*_lam_*" EXCLUDE)
 
 # Each encoding/strictness variant has matching libc and C++ libraries.
 # All variants share the plain musl headers and uninstrumented PTSan runtime.
@@ -375,7 +375,7 @@ foreach(ptsan_mode IN LISTS ptsan_musl_modes)
     string(APPEND ptsan_flags " -fsanitize-ptsan-strict-mode")
   endif()
   if(ptsan_mode MATCHES "-lam$")
-    string(APPEND ptsan_flags " -fsanitize-ptsan-lam")
+    string(APPEND ptsan_flags " -mllvm -ptsan-lam")
   endif()
   set(ptsan_musl_root "${PTSAN_DEPENDENCIES_DIR}/musl-${ptsan_mode}")
 

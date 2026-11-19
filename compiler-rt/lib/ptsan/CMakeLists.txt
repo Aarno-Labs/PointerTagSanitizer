@@ -304,10 +304,4 @@ foreach(arch ${PTSAN_SUPPORTED_ARCH})
     ptsan_add_runtime_variant(ptsan_32bit_strict_validate ${arch}
       -DPTSAN_32_BIT_IDS -DPTSAN_STRICT_32_BIT_IDS -DPTSAN_VALIDATE)
   endif()
-  # AArch64 uses software masking; LAM is an x86-64 hardware feature.
-  if(arch STREQUAL "x86_64")
-    ptsan_add_runtime_variant(ptsan_lam ${arch} -DPTSAN_LAM)
-    ptsan_add_runtime_variant(ptsan_lam_validate ${arch}
-      -DPTSAN_LAM -DPTSAN_VALIDATE)
-  endif()
 endforeach()

@@ -157,7 +157,9 @@ the ID32 pointer format:
    clang++ --config=ptsan-musl-id32-strict.cfg -O2 app.cpp -o app
 
 Use ``clang`` for C applications; C-only musl builds can use the corresponding
-``-c.cfg`` variants. ID32 cannot be combined with LAM.
+``-c.cfg`` variants. On x86-64, compile ID16 code with ``-mllvm -ptsan-lam``
+to use LAM. LAM uses the ordinary ID16 runtime and requires no link flag.
+ID32 cannot be combined with LAM.
 
 Using PTSan with instrumented glibc (experimental)
 -------------------------------------------------

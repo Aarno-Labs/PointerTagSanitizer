@@ -1629,8 +1629,6 @@ static StringRef getPTSanRuntimeName(const ToolChain &TC, const ArgList &Args,
     if (SanArgs.usesPTSanStrictMode()) {
       Name += "_strict";
     }
-  } else if (SanArgs.usesPTSanLAM()) {
-    Name += "_lam";
   }
   if (SanArgs.needsPTSanValidationRt()) {
     Name += "_validate";

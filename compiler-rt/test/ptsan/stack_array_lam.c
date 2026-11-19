@@ -1,7 +1,7 @@
 // LAM and the 32-bit encoding are mutually exclusive.
 // REQUIRES: ptsan-lam-u48-runtime
 // RUN: rm -rf %t && mkdir -p %t && cd %t
-// RUN: %clang_ptsan -g -O2 -fsanitize-ptsan-lam -o %exe %s
+// RUN: %clang_ptsan -g -O2 -mllvm -ptsan-lam -o %exe %s
 // RUN: not ./%exe 30 2> out.txt
 // RUN: cat out.txt | FileCheck %s --check-prefix=BAD
 // RUN: not ./%exe 21 2> out.txt

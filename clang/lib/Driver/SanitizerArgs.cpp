@@ -1165,8 +1165,6 @@ SanitizerArgs::SanitizerArgs(const ToolChain &TC,
                              options::OPT_fno_sanitize_ptsan_32_bit_ids, false);
   PTSanStrictMode = Args.hasFlag(options::OPT_fsanitize_ptsan_strict_mode,
                                options::OPT_fno_sanitize_ptsan_strict_mode, false);
-  PTSanLAM = Args.hasFlag(options::OPT_fsanitize_ptsan_lam,
-                         options::OPT_fno_sanitize_ptsan_lam, false);
   PTSanRuntimeValidate =
       Args.hasFlag(options::OPT_fsanitize_ptsan_runtime_validate,
                    options::OPT_fno_sanitize_ptsan_runtime_validate, false);
@@ -1180,12 +1178,6 @@ SanitizerArgs::SanitizerArgs(const ToolChain &TC,
       D.Diag(diag::err_drv_unsupported_opt_for_target)
           << "-fsanitize-ptsan-use-full-wrappers" << TC.getTripleString();
     }
-    if (PTSanLAM && TC.getTriple().getArch() != llvm::Triple::x86_64)
-      D.Diag(diag::err_drv_unsupported_opt_for_target)
-          << "-fsanitize-ptsan-lam" << TC.getTripleString();
-    if (PTSan32BitIDs && PTSanLAM)
-      D.Diag(diag::err_drv_argument_not_allowed_with)
-          << "-fsanitize-ptsan-32-bit-ids" << "-fsanitize-ptsan-lam";
   }
 
   SharedRuntime = Args.hasFlag(
@@ -1571,10 +1563,6 @@ void SanitizerArgs::addArgs(const ToolChain &TC, const llvm::opt::ArgList &Args,
   if (PTSanStrictMode) {
     CmdArgs.push_back("-mllvm");
     CmdArgs.push_back("-ptsan-strict-mode");
-  }
-  if (PTSanLAM) {
-    CmdArgs.push_back("-mllvm");
-    CmdArgs.push_back("-ptsan-lam");
   }
   if (PTSanRuntimeValidate) {
     CmdArgs.push_back("-mllvm");

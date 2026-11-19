@@ -131,6 +131,9 @@ void ValidateCls() {
 #elif defined(PTSAN_32_BIT_IDS)
   CHECK(!ClStrictMode);
 #endif
+#if defined(PTSAN_32_BIT_IDS) || !defined(__x86_64__)
+  CHECK(!ClLAM);
+#endif
 #ifdef PTSAN_32_BIT_IDS
   CHECK(ClAbortOnError);
   CHECK(IsPowerOfTwo(ClID32OriginQuantum));
@@ -142,13 +145,6 @@ void ValidateCls() {
     internal__exit(1);
   }
 #endif
-  // If you hit these, go change the define in ptsan.h
-  #ifdef PTSAN_LAM
-    CHECK(ClLAM);
-  #else
-    CHECK(!ClLAM);
-  #endif
-
   #ifdef PTSAN_VALIDATE
     CHECK(ClValidate);
   #else

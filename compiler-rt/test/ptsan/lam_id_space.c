@@ -1,7 +1,8 @@
 // REQUIRES: x86_64-target-arch
 // LAM and the 32-bit encoding are mutually exclusive.
 // RUN: rm -rf %t && mkdir -p %t && cd %t
-// RUN: %clang_ptsan_plain -g -O2 -fno-discard-value-names -fsanitize-ptsan-lam -I%crt_src/include -o %exe %s
+// RUN: %clang_ptsan_plain -g -O2 -fno-discard-value-names -mllvm -ptsan-lam -I%crt_src/include -c %s -o %t.o
+// RUN: %clang_ptsan_plain %t.o -o %exe
 // RUN: ./%exe
 
 #include <assert.h>

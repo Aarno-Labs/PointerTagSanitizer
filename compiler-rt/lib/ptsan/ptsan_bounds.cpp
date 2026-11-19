@@ -291,7 +291,7 @@ void InitializeIDs() {
       MetadataNumIDs * sizeof(*ptsan_obj_types), "PTSan object types");
 #endif
   CHECK_LE(ClIDReuseDistance,
-           (u64)LastIDNo + 1 - Max(PTSAN_ID_SPACE_BEGIN, 1U));
+           getIDSpaceSize() - 1 - Max(PTSAN_ID_SPACE_BEGIN, 1U));
   initializeIDPool(ClIDBucketSize);
   initialize_stack_id_buckets();
   ptsan_default_id_bounds.base = 0x10000; // filter out Obviously Bad addresses
@@ -301,6 +301,7 @@ void InitializeIDs() {
   ptsan_bounds[0].base = ClStrictMode ? 0 : 0x10000;
   ptsan_bounds[0].span = ClStrictMode ? 0 : 0x0000ffffffffffff;
 #ifdef PTSAN_HAS_DEFAULT_ID
+  PTSanID DefaultIDNo = getDefaultID();
   ptsan_bounds[DefaultIDNo].base = ClStrictMode ? 0 : (u64)DefaultIDNo << 48;
   ptsan_bounds[DefaultIDNo].span = ClStrictMode ? 0 : 0x0000ffffffffffff;
 #else
@@ -371,7 +372,7 @@ static PTSanID get_fallback_id() {
     Printf("PTSan: ID space exhausted in strict mode\n");
     internal__exit(1);
   }
-  return DefaultIDNo;
+  return getDefaultID();
 }
 #endif
 
@@ -762,6 +763,6 @@ u64 ptsan_get_size(PTSanID id) {
 
 extern "C" SANITIZER_INTERFACE_ATTRIBUTE
 u32 ptsan_id_bits() {
-  return PTSAN_ID_BITS;
+  return Log2(getIDSpaceSize());
 }
 #endif
