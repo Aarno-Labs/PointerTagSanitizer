@@ -3,9 +3,9 @@
 ; See https://llvm.org/LICENSE.txt for license information.
 ; SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 ;
-; RUN: %opt_ptsan -ptsan-stop-after=discovery %s | FileCheck %s --check-prefix=DISCOVERY
-; RUN: %opt_ptsan -ptsan-stop-after=lowering %s | FileCheck %s --check-prefix=LOWER
-; RUN: %opt_ptsan %s -o /dev/null
+; RUN: %opt_ptsan_wrappers -ptsan-stop-after=discovery %s | FileCheck %s --check-prefix=DISCOVERY
+; RUN: %opt_ptsan_wrappers -ptsan-stop-after=lowering %s | FileCheck %s --check-prefix=LOWER
+; RUN: %opt_ptsan_wrappers %s -o /dev/null
 ;
 ; Discovery creates the exceptional exits before boundary helpers are lowered.
 ; Helpers which run after a call must use the invoke's normal destination.

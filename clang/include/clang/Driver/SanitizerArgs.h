@@ -77,6 +77,7 @@ class SanitizerArgs {
   bool ImplicitCfiRuntime = false;
   bool NeedsMemProfRt = false;
   bool HwasanUseAliases = false;
+  bool PTSanUseFullWrappers = false;
   bool PTSan32BitIDs = false;
   bool PTSanStrictMode = false;
   bool PTSanLAM = false;
@@ -122,6 +123,7 @@ public:
   bool needsUbsanLoopDetectRt() const { return TrapLoop; }
   bool needsDfsanRt() const { return Sanitizers.has(SanitizerKind::DataFlow); }
   bool needsPTSanRt() const { return Sanitizers.has(SanitizerKind::PTSan); }
+  bool usesPTSanFullWrappers() const { return PTSanUseFullWrappers; }
   bool usesPTSan32BitIDs() const { return PTSan32BitIDs; }
   bool usesPTSanStrictMode() const { return PTSanStrictMode; }
   bool usesPTSanLAM() const { return PTSanLAM; }

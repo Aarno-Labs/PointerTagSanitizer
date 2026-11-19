@@ -1,4 +1,4 @@
-// DEFINE: %{compile} = %clang_ptsan_plain -O2 -fsanitize-ptsan-32-bit-ids -fsanitize-ptsan-strict-mode -S -emit-llvm %s -o -
+// DEFINE: %{compile} = %clang_ptsan_id32_strict -O2 -S -emit-llvm %s -o -
 // RUN: %{compile} --target=x86_64-linux-gnu '-DSTACK_REG="rsp"' '-DOUTPUT="=r"' | FileCheck %s
 // RUN: %{compile} --target=x86_64-linux-gnu '-DSTACK_REG="rsp"' '-DOUTPUT="=&r"' | FileCheck %s
 // RUN: %{compile} --target=aarch64-linux-gnu '-DSTACK_REG="sp"' '-DOUTPUT="=r"' | FileCheck %s

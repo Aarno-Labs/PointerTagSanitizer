@@ -64,7 +64,7 @@ for bits in 16 32; do
       -isystem "$("$compiler_build/bin/clang" -print-resource-dir)/include" \
       -L"$sysroot/usr/aarch64-linux-gnu/lib" -B"$sysroot/usr/aarch64-linux-gnu/lib" \
       -fuse-ld=lld -resource-dir="$smoke_dir/runtime" \
-      -O2 -fsanitize=ptsan "${extra[@]}" "$smoke_dir/smoke.c" \
+      -O2 -fsanitize=ptsan -fsanitize-ptsan-use-full-wrappers "${extra[@]}" "$smoke_dir/smoke.c" \
       -o "$smoke_dir/smoke-id$bits-$variant"
     readelf -h "$smoke_dir/smoke-id$bits-$variant" | grep 'Machine:.*AArch64'
   done

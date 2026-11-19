@@ -1,5 +1,5 @@
-; RUN: %opt_ptsan -ptsan-instrumented-libc -ptsan-reoptimize=false %s | FileCheck %s
-; RUN: %opt_ptsan -ptsan-instrumented-libc -ptsan-nochecks -ptsan-reoptimize=false %s | FileCheck %s
+; RUN: %opt_ptsan -ptsan-reoptimize=false %s | FileCheck %s
+; RUN: %opt_ptsan -ptsan-nochecks -ptsan-reoptimize=false %s | FileCheck %s
 
 ; CodeGenPrepare lowers unknown-size fortified calls even with nobuiltin.
 ; Rename before instrumentation so late lowering cannot introduce raw accesses.

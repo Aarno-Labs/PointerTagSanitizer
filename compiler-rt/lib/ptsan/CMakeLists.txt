@@ -199,6 +199,7 @@ function(ptsan_add_runtime_variant runtime_name arch)
   set(PTSAN_OBJ_GENEX_${runtime_name}_${arch} "")
 
   if(NOT COMPILER_RT_PTSAN_USE_INSTRUMENTED_LIBC)
+    list(APPEND PTSAN_STRIP_FLAGS -fsanitize-ptsan-use-full-wrappers)
     ptsan_add_interceptor_obj(
       ${runtime_name}
       ${arch}
@@ -248,7 +249,12 @@ function(ptsan_add_runtime_variant runtime_name arch)
     )
   endif()
 
-  add_compiler_rt_runtime(clang_rt.${runtime_name}
+  # Each libc build has a different startup and interceptor ABI.
+  set(runtime_target clang_rt.${runtime_name})
+  if(COMPILER_RT_PTSAN_USE_INSTRUMENTED_LIBC)
+    string(APPEND runtime_target "_${COMPILER_RT_PTSAN_LIBC}")
+  endif()
+  add_compiler_rt_runtime(${runtime_target}
     STATIC
     ARCHS ${arch}
     SOURCES
@@ -259,11 +265,11 @@ function(ptsan_add_runtime_variant runtime_name arch)
     CFLAGS ${PTSAN_CFLAGS}
     PARENT_TARGET ptsan)
 
-  add_sanitizer_rt_symbols(clang_rt.${runtime_name}
+  add_sanitizer_rt_symbols(${runtime_target}
     ARCHS ${arch}
     EXTRA ptsan.syms.extra)
 
-  add_dependencies(ptsan clang_rt.${runtime_name}-${arch}-symbols)
+  add_dependencies(ptsan ${runtime_target}-${arch}-symbols)
 
   # The shared glibc bridge must use this runtime's pointer decoding policy.
   if(COMPILER_RT_PTSAN_USE_INSTRUMENTED_LIBC AND

@@ -1621,16 +1621,24 @@ void tools::linkSanitizerRuntimeDeps(const ToolChain &TC,
     CmdArgs.push_back("-lresolv");
 }
 
-static StringRef getPTSanRuntimeName(const SanitizerArgs &SanArgs) {
-  const bool Validate = SanArgs.needsPTSanValidationRt();
+static StringRef getPTSanRuntimeName(const ToolChain &TC, const ArgList &Args,
+                                     const SanitizerArgs &SanArgs) {
+  SmallString<48> Name("ptsan");
   if (SanArgs.usesPTSan32BitIDs()) {
-    if (SanArgs.usesPTSanStrictMode())
-      return Validate ? "ptsan_32bit_strict_validate" : "ptsan_32bit_strict";
-    return Validate ? "ptsan_32bit_validate" : "ptsan_32bit";
+    Name += "_32bit";
+    if (SanArgs.usesPTSanStrictMode()) {
+      Name += "_strict";
+    }
+  } else if (SanArgs.usesPTSanLAM()) {
+    Name += "_lam";
   }
-  if (SanArgs.usesPTSanLAM())
-    return Validate ? "ptsan_lam_validate" : "ptsan_lam";
-  return Validate ? "ptsan_validate" : "ptsan";
+  if (SanArgs.needsPTSanValidationRt()) {
+    Name += "_validate";
+  }
+  if (!SanArgs.usesPTSanFullWrappers()) {
+    Name += TC.getTriple().isMusl() ? "_musl" : "_glibc";
+  }
+  return Args.MakeArgString(Name);
 }
 
 static void
@@ -1727,8 +1735,9 @@ collectSanitizerRuntimes(const ToolChain &TC, const ArgList &Args,
   }
   if (SanArgs.needsDfsanRt())
     StaticRuntimes.push_back("dfsan");
-  if (SanArgs.needsPTSanRt())
-    StaticRuntimes.push_back(getPTSanRuntimeName(SanArgs));
+  if (SanArgs.needsPTSanRt()) {
+    StaticRuntimes.push_back(getPTSanRuntimeName(TC, Args, SanArgs));
+  }
   if (SanArgs.needsLsanRt())
     StaticRuntimes.push_back("lsan");
   if (SanArgs.needsMsanRt()) {
@@ -1796,7 +1805,7 @@ bool tools::addSanitizerRuntimes(const ToolChain &TC, const ArgList &Args,
   // Pointer-containing constants are initialized by PTSan constructors, then
   // protected read-only. Both GNU ld and LLD accept this layout fragment.
   if (SanArgs.needsPTSanRt() && TC.getTriple().isOSBinFormatELF()) {
-    if (TC.getTriple().isOSGlibc() && !TC.getTriple().isMusl() &&
+    if (SanArgs.usesPTSanFullWrappers() &&
         Args.hasArg(options::OPT_static, options::OPT_static_pie)) {
       TC.getDriver().Diag(diag::err_drv_ptsan_unsupported_static_glibc);
       return false;
@@ -1808,7 +1817,8 @@ bool tools::addSanitizerRuntimes(const ToolChain &TC, const ArgList &Args,
       TC.getDriver().Diag(diag::err_drv_ptsan_unsupported_gold);
       return false;
     }
-    SmallString<128> Script(TC.getCompilerRT(Args, getPTSanRuntimeName(SanArgs)));
+    SmallString<128> Script(
+        TC.getCompilerRT(Args, getPTSanRuntimeName(TC, Args, SanArgs)));
     llvm::sys::path::remove_filename(Script);
     llvm::sys::path::append(Script, "ptsan-init-ro.ld");
     CmdArgs.push_back("-T");
@@ -1892,7 +1902,7 @@ bool tools::addSanitizerRuntimes(const ToolChain &TC, const ArgList &Args,
   if (SanArgs.needsPTSanRt() && TC.getTriple().isMusl() &&
       Args.hasArg(options::OPT_static_pie)) {
     StringRef Runtime = llvm::sys::path::filename(
-        TC.getCompilerRT(Args, getPTSanRuntimeName(SanArgs)));
+        TC.getCompilerRT(Args, getPTSanRuntimeName(TC, Args, SanArgs)));
     CmdArgs.push_back(Args.MakeArgString(Twine("--exclude-libs=") + Runtime));
   }
 

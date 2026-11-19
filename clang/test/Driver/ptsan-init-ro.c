@@ -24,11 +24,11 @@
 // RUN:   -c %s 2>&1 | FileCheck %s --check-prefix=NO-ERROR
 // NO-ERROR-NOT: error:
 
-// RUN: not %clang -### --target=x86_64-linux-gnu -fsanitize=ptsan -static %s \
+// RUN: not %clang -### --target=x86_64-linux-gnu -fsanitize=ptsan -fsanitize-ptsan-use-full-wrappers -static %s \
 // RUN:   2>&1 | FileCheck %s --check-prefix=STATIC-GLIBC
-// RUN: not %clang -### --target=aarch64-linux-gnu -fsanitize=ptsan -static-pie %s \
+// RUN: not %clang -### --target=aarch64-linux-gnu -fsanitize=ptsan -fsanitize-ptsan-use-full-wrappers -static-pie %s \
 // RUN:   2>&1 | FileCheck %s --check-prefix=STATIC-GLIBC
-// STATIC-GLIBC: error: static glibc linking is not supported with '-fsanitize=ptsan'; use a PTSan musl configuration
+// STATIC-GLIBC: error: static glibc linking is not supported with '-fsanitize-ptsan-use-full-wrappers'
 
 // Compile-only jobs and a static C++ library do not imply static libc linking.
 // RUN: %clang -### --target=x86_64-linux-gnu -fsanitize=ptsan -static -c %s \

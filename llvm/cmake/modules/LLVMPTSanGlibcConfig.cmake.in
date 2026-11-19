@@ -4,6 +4,9 @@
 
 # glibc configparms. Configure probes and the loader stay uninstrumented.
 ptsan-flags = @flags@
+ifeq (@strict@,TRUE)
+ptsan-flags += -DPTSAN_GLIBC_STRICT
+endif
 ptsan-suffix = .o
 ptsan-native = abi-note.o init.o static-reloc.o libc-start.o libc-tls.o \
   dl-tls_init_tp.o dl-tls.o dl-tunables.o dl-sysdep.o dl-early_allocate.o \

@@ -9,8 +9,8 @@
 // remain XFAIL. Keep them separate from stack and mutable-global coverage.
 // RUN: %clang_ptsan_plain -O1 -g -fno-discard-value-names \
 // RUN:   -S -emit-llvm -o - %s | FileCheck %s --check-prefix=DEFAULT
-// RUN: %clang_ptsan_plain -O1 -g -fno-discard-value-names \
-// RUN:   --target=x86_64-unknown-linux-musl -fsanitize-ptsan-strict-mode -S -emit-llvm -o - %s | \
+// RUN: %clang_ptsan_strict -O1 -g -fno-discard-value-names \
+// RUN:   --target=x86_64-unknown-linux-musl -S -emit-llvm -o - %s | \
 // RUN:   FileCheck %s --check-prefix=STRICT
 
 unsigned char ConstantCopyDst[256];

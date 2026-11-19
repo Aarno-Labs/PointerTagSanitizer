@@ -6,7 +6,7 @@
 // Exercises exhaustion and permissive fallback in the 16-bit ID space.
 // RUN: %clang_ptsan -O2 -mllvm -ptsan-abort-on-error -o %t %s
 // RUN: %t 2>&1 | FileCheck %s --check-prefixes=DEFAULT,STATS
-// RUN: %clang_raw -fsanitize=ptsan -O2 -mllvm -ptsan-abort-on-error \
+// RUN: %clang_ptsan_plain -O2 -mllvm -ptsan-abort-on-error \
 // RUN:   -o %t.normal %s
 // RUN: %t.normal 2>&1 | FileCheck %s --check-prefix=DEFAULT
 // DEFAULT-NOT: Found bad

@@ -1,7 +1,7 @@
 // REQUIRES: x86_64-target-arch
 // RUN: %clang_ptsan_plain -O2 -fno-discard-value-names -S -emit-llvm %s -o - | FileCheck %s
 // RUN: %clang_ptsan_plain -O2 -fsanitize-ptsan-32-bit-ids -fno-discard-value-names -S -emit-llvm %s -o - | FileCheck %s
-// RUN: %clang_ptsan_plain -O2 -fsanitize-ptsan-strict-mode -fsanitize-ptsan-32-bit-ids -fno-discard-value-names -S -emit-llvm %s -o - | FileCheck %s
+// RUN: %clang_ptsan_id32_strict -O2 -fno-discard-value-names -S -emit-llvm %s -o - | FileCheck %s
 // RUN: %clang_ptsan_plain -O2 -fsanitize-ptsan-lam -fno-discard-value-names -S -emit-llvm %s -o - | FileCheck %s
 // RUN: %clang_ptsan -O2 -mllvm -ptsan-strip-ptrtoint -mllvm -ptsan-runtime-validate-arith -fno-discard-value-names -S -emit-llvm %s -o - | FileCheck %s --check-prefixes=CHECK,VALIDATE
 // RUN: %clang_strip -O2 -fno-discard-value-names -S -emit-llvm %s -o - | FileCheck %s --check-prefixes=CHECK,STRIP

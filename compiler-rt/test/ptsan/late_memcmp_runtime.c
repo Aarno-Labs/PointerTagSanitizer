@@ -6,13 +6,13 @@
 // RUN: split-file %s %t.dir
 // RUN: %clang_raw -O2 -c %t.dir/raw.c -o %t.raw.o
 // RUN: %clang_raw -O2 -I%S  -Xclang -disable-llvm-passes -S -emit-llvm %t.dir/main.c -o %t.input.ll
-// RUN: %opt_ptsan -ptsan-reoptimize -ptsan-runtime-validate %t.input.ll -o %t.ll
+// RUN: %opt_ptsan_wrappers -ptsan-reoptimize -ptsan-runtime-validate %t.input.ll -o %t.ll
 // RUN: FileCheck %s < %t.ll
 // RUN: %clang_ptsan -O2 -mllvm -ptsan-disable %t.ll %t.raw.o -o %t
 // RUN: %run %t
 
 // RUN: %clang_raw -O2 -I%S -DPTSAN_TEST_32_BIT_IDS -Xclang -disable-llvm-passes -S -emit-llvm %t.dir/main.c -o %t.input.ll
-// RUN: %opt_ptsan -ptsan-32-bit-ids -ptsan-reoptimize -ptsan-runtime-validate %t.input.ll -o %t.ll
+// RUN: %opt_ptsan_wrappers -ptsan-32-bit-ids -ptsan-reoptimize -ptsan-runtime-validate %t.input.ll -o %t.ll
 // RUN: FileCheck %s < %t.ll
 // RUN: %clang_ptsan_id32 -O2 -mllvm -ptsan-disable %t.ll %t.raw.o -o %t
 // RUN: %run %t

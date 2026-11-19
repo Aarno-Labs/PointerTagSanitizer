@@ -4,7 +4,7 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
 // REQUIRES: x86_64-target-arch
-// RUN: %clang_ptsan -O1 -fsanitize-ptsan-strict-mode -mllvm -ptsan-abort-on-error=1 %s -o %t
+// RUN: %clang_ptsan -O1 -mllvm -ptsan-abort-on-error=1 %s -o %t
 // RUN: %run %t
 // RUN: %clang_ptsan -O1 -mllvm -ptsan-no-opts -mllvm -ptsan-abort-on-error=1 %s -o %t.noopts
 // RUN: %run %t.noopts

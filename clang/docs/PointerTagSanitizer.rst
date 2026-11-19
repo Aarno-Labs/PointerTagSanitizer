@@ -48,7 +48,14 @@ CMake generates the Clang configuration files in ``$LLVM_BUILD/bin``, alongside
 ``--config=...``. Musl configurations, such as ``ptsan-musl-strict.cfg``, are
 generated when ``PTSAN_MUSL_SOURCE_DIR`` is set. These files enable PTSan and
 select the matching headers and libraries. Custom dependency builds can use
-their own configuration files or explicit compiler flags.
+their own configuration files or explicit compiler flags. By default PTSan
+compiles callers for the instrumented libc identified by the target triple.
+The system-glibc configs select ``-fsanitize-ptsan-use-full-wrappers``, which
+requires non-strict mode. Use the matching libc toolchain for linking.
+When targeting instrumented glibc, PTSan redirects calls to known glibc-private
+entry points even if another application object defines the same symbol.
+The instrumented runtime archives carry a ``_musl`` or ``_glibc`` suffix.
+Generated configs select the matching archive for each ID mode.
 
 Using PTSan with glibc
 ======================
@@ -79,7 +86,7 @@ The configuration also sets the runtime library search path to use the correct C
 stdlib when the application runs.
 
 C applications can be compiled with
-``clang -O2 -fsanitize=ptsan app.c -o app``.
+``clang -O2 -fsanitize=ptsan -fsanitize-ptsan-use-full-wrappers app.c -o app``.
 
 Using PTSan with musl
 =====================

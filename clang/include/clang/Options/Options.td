@@ -2630,6 +2630,8 @@ def fexperimental_sanitize_metadata_ignorelist_EQ : Joined<["-"], "fexperimental
     Group<f_Group>, Visibility<[ClangOption, CLOption]>,
     HelpText<"Disable sanitizer metadata for modules and functions that match the provided special case list">,
     MarshallingInfoStringVector<CodeGenOpts<"SanitizeMetadataIgnorelistFiles">>;
+def fsanitize_ptsan_use_full_wrappers : Flag<["-"], "fsanitize-ptsan-use-full-wrappers">,
+    Group<f_clang_Group>, HelpText<"Use PTSan's full wrappers for uninstrumented glibc">;
 def fsanitize_ptsan_32_bit_ids : Flag<["-"], "fsanitize-ptsan-32-bit-ids">,
     Group<f_clang_Group>, HelpText<"Enable 32-bit-ID pointer encoding">;
 def fno_sanitize_ptsan_32_bit_ids : Flag<["-"], "fno-sanitize-ptsan-32-bit-ids">,

@@ -5,7 +5,7 @@
 //
 // REQUIRES: x86_64-target-arch
 // RUN: rm -rf %t && split-file %s %t
-// RUN: %opt_ptsan -ptsan-32-bit-ids %t/two_masks.ll -o %t/two_masks.ptsan.ll
+// RUN: %opt_ptsan_wrappers -ptsan-32-bit-ids %t/two_masks.ll -o %t/two_masks.ptsan.ll
 // RUN: %clang_raw -c %t/two_masks.ptsan.ll -o %t/two_masks.o
 // RUN: %clang_ptsan_id32 -O2 -c %t/main.c -o %t/main.o
 // RUN: %clang_ptsan_id32 %t/main.o %t/two_masks.o -o %t/test

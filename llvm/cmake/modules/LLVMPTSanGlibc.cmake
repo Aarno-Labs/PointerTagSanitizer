@@ -184,14 +184,14 @@ ptsan_add_cmake_project(ptsan-glibc-runtime "${ptsan_source}/compiler-rt"
   TARGETS ptsan)
 install(DIRECTORY "${ptsan_glibc_runtime}/lib/linux/"
   DESTINATION "${ptsan_install_root}/glibc-runtime/lib/linux"
-  COMPONENT ptsan-dependencies FILES_MATCHING PATTERN "libclang_rt.ptsan*.a"
+  COMPONENT ptsan-dependencies FILES_MATCHING PATTERN "libclang_rt.ptsan*_glibc*.a"
     PATTERN "ptsan-init-ro.ld")
 
 add_custom_target(ptsan-glibc)
 foreach(mode IN LISTS PTSAN_GLIBC_MODES)
   set(shared FALSE)
   set(strict FALSE)
-  set(flags "-fsanitize=ptsan -mllvm -ptsan-instrumented-libc")
+  set(flags "-fsanitize=ptsan")
   set(runtime ptsan)
   if(mode MATCHES "^id32-")
     set(id_flags "-fsanitize-ptsan-32-bit-ids -mllvm -ptsan-stack-temporal-safety=${PTSAN_ID32_STACK_TEMPORAL_SAFETY}")
@@ -202,7 +202,7 @@ foreach(mode IN LISTS PTSAN_GLIBC_MODES)
   string(APPEND flags " ${id_flags}")
   if(mode MATCHES "^(id32-)?strict")
     set(strict TRUE)
-    string(APPEND flags " -fsanitize-ptsan-strict-mode -DPTSAN_GLIBC_STRICT")
+    string(APPEND flags " -fsanitize-ptsan-strict-mode")
     if(mode MATCHES "^id32-")
       set(runtime ptsan_32bit_strict)
     endif()

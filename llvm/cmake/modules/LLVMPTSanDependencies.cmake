@@ -146,10 +146,10 @@ foreach(ptsan_glibc_variant IN LISTS ptsan_glibc_variants)
     set(ptsan_glibc_encoding_flags
       "-fsanitize-ptsan-32-bit-ids -mllvm -ptsan-stack-temporal-safety=${PTSAN_ID32_STACK_TEMPORAL_SAFETY}")
   endif()
-  set(ptsan_glibc_flags "-mllvm -ptsan-strip-ids -mllvm -ptsan-strip-ids-on-cmp ${ptsan_glibc_encoding_flags}")
+  set(ptsan_glibc_flags "-fsanitize-ptsan-use-full-wrappers -mllvm -ptsan-strip-ids -mllvm -ptsan-strip-ids-on-cmp ${ptsan_glibc_encoding_flags}")
   ptsan_generate_config(ptsan-${ptsan_glibc_variant}.cfg
     "${ptsan_config_header}\
--fsanitize=ptsan
+-fsanitize=ptsan -fsanitize-ptsan-use-full-wrappers
 ${ptsan_glibc_encoding_flags}
 -nostdinc++
 -I\"${ptsan_config_root}/${ptsan_glibc_variant}-cxx/install/include/c++/v1\"
@@ -342,7 +342,7 @@ ptsan_add_cmake_project(ptsan-musl-runtime
 install(DIRECTORY "${ptsan_musl_runtime_root}/lib/linux/"
   DESTINATION "${ptsan_install_root}/musl-runtime/lib/linux"
   COMPONENT ptsan-dependencies
-  FILES_MATCHING PATTERN "libclang_rt.ptsan*.a*"
+  FILES_MATCHING PATTERN "libclang_rt.ptsan*_musl*.a*"
     PATTERN "libclang_rt.builtins*.a" PATTERN "ptsan-init-ro.ld")
 
 # Each encoding/strictness variant has matching libc and C++ libraries.

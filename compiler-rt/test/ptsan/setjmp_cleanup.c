@@ -20,9 +20,9 @@
 // RUN: %t.slow 2>&1 | FileCheck %s
 // RUN: %clang_ptsan_id32 -O2 -pthread -mllvm -ptsan-stack-id-thread-buckets=0 %s -o %t.nobuckets
 // RUN: %t.nobuckets 2>&1 | FileCheck %s
-// RUN: %clang_raw -fsanitize=ptsan -O2 -pthread %s -o %t.normal
+// RUN: %clang_ptsan_plain -O2 -pthread %s -o %t.normal
 // RUN: %run %t.normal
-// RUN: %clang_raw -fsanitize=ptsan -O0 -pthread %s -o %t.O0
+// RUN: %clang_ptsan_plain -O0 -pthread %s -o %t.O0
 // RUN: %run %t.O0
 // CHECK-NOT: Found bad
 // CHECK: setjmp-cleanup-ok

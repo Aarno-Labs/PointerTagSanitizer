@@ -5,7 +5,7 @@
 //
 // REQUIRES: x86_64-target-arch
 // XFAIL: *
-// RUN: %clang_raw -fsanitize=ptsan -O0 -mllvm -ptsan-abort-on-error %s -o %t
+// RUN: %clang_ptsan_plain -O0 -mllvm -ptsan-abort-on-error %s -o %t
 // RUN: not %run %t single-checkpoint 2>&1 | FileCheck %s
 // RUN: not %run %t 2>&1 | FileCheck %s
 // CHECK: Found bad POINT access

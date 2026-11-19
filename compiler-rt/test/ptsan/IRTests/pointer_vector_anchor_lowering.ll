@@ -5,9 +5,9 @@
 ;
 ; RUN: split-file %s %t
 ; RUN: %opt_ptsan -ptsan-no-opts -ptsan-nochecks \
-; RUN:   -ptsan-stop-after=lowering %t/id16.ll | FileCheck %t/id16.ll
+; RUN:   -ptsan-stop-after=lowering %t/id16.ll | FileCheck %t/id16.ll --implicit-check-not='call {{.*}} @__ptsan_{{(get_id|strip)}}('
 ; RUN: %opt_ptsan -ptsan-32-bit-ids -ptsan-no-opts -ptsan-nochecks \
-; RUN:   -ptsan-stop-after=lowering %t/id32.ll | FileCheck %t/id32.ll
+; RUN:   -ptsan-stop-after=lowering %t/id32.ll | FileCheck %t/id32.ll --implicit-check-not='call {{.*}} @__ptsan_{{(get_id|load_base|strip_id32)}}('
 
 ; Exercise GetID, Strip, and Tag lowering directly with encoding-specific anchors.
 ; These tests intentionally construct anchors to check their emitted operations.
@@ -50,7 +50,6 @@ define <4 x ptr> @lower_vector_tag(<4 x ptr> %left, <4 x ptr> %right,
 ; CHECK-NEXT: [[TAGGED_BITS:%.*]] = or <4 x i64> [[VALUE_BITS]], [[TAG_BITS]]
 ; CHECK-NEXT: [[TAGGED:%.*]] = inttoptr <4 x i64> [[TAGGED_BITS]] to <4 x ptr>
 ; CHECK-NEXT: ret <4 x ptr> [[TAGGED]]
-; CHECK-NOT: call {{.*}} @__ptsan_
 entry:
   %left.raw = call <4 x ptr> @__ptsan_strip(<4 x ptr> %left)
   %right.raw = call <4 x ptr> @__ptsan_strip(<4 x ptr> %right)
@@ -111,7 +110,6 @@ define <4 x ptr> @lower_vector_tag(<4 x ptr> %left, <4 x ptr> %right,
 ; CHECK-NEXT: [[TAGGED_BITS:%.*]] = select <4 x i1> [[ZERO]], <4 x i64> [[VALUE_BITS]], <4 x i64> [[SAFE]]
 ; CHECK-NEXT: [[TAGGED:%.*]] = inttoptr <4 x i64> [[TAGGED_BITS]] to <4 x ptr>
 ; CHECK-NEXT: ret <4 x ptr> [[TAGGED]]
-; CHECK-NOT: call {{.*}} @__ptsan_
 entry:
   %left.raw.id = call <4 x i64> @__ptsan_get_id(<4 x ptr> %left)
   %left.raw.base = call <4 x i64> @__ptsan_load_base(<4 x i64> %left.raw.id, <4 x i1> <i1 true, i1 true, i1 true, i1 true>)

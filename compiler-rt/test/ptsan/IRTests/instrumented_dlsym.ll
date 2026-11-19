@@ -1,6 +1,8 @@
-; RUN: %opt_ptsan -ptsan-stop-after=discovery %s | FileCheck %s --check-prefix=NATIVE
-; RUN: %opt_ptsan -ptsan-instrumented-libc -ptsan-stop-after=discovery %s | FileCheck %s --check-prefix=LIBC
+; RUN: %opt_ptsan_wrappers -ptsan-stop-after=discovery %s | FileCheck %s --check-prefix=NATIVE
+; RUN: %opt_ptsan -ptsan-stop-after=discovery %s | FileCheck %s --check-prefix=LIBC
 ; RUN: %opt_ptsan -mtriple=x86_64-unknown-linux-musl -ptsan-stop-after=discovery %s | FileCheck %s --check-prefix=LIBC
+; RUN: not --crash %opt_ptsan -ptsan-use-full-wrappers -ptsan-strict-mode %s -o /dev/null 2>&1 | FileCheck %s --check-prefix=STRICT
+; STRICT: ptsan-use-full-wrappers is incompatible with strict mode
 
 target datalayout = "e-p:64:64"
 target triple = "x86_64-unknown-linux-gnu"

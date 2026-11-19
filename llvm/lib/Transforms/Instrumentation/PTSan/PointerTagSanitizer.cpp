@@ -118,9 +118,9 @@ cl::opt<bool> ClNoStackIDFastPath(
   cl::init(false)
 );
 
-static cl::opt<bool> ClInstrumentedLibc(
-    "ptsan-instrumented-libc", cl::Hidden, cl::init(false),
-    cl::desc("Use instrumented libc (already enabled for musl targets)"));
+static cl::opt<bool> ClUseFullWrappers(
+    "ptsan-use-full-wrappers", cl::Hidden,
+    cl::desc("Use the full interceptor runtime for uninstrumented glibc"));
 
 cl::opt<bool> ClNoChecks(
   "ptsan-nochecks",
@@ -364,6 +364,9 @@ cl::opt<std::string> ClStopAfter(
 
 static void validateCLIArguments(unsigned IDBucketSize,
                                  unsigned StackIDThreadBuckets) {
+  if (ClUseFullWrappers && ClStrictMode) {
+    report_fatal_error("ptsan-use-full-wrappers is incompatible with strict mode");
+  }
   if (IDBucketSize < 64 || !isPowerOf2_64(IDBucketSize)) {
     report_fatal_error("PTSan ID bucket size must be a power of two and at least 64");
   }
@@ -404,13 +407,13 @@ static void validateCLIArguments(unsigned IDBucketSize,
 }
 
 static InstrumentedLibc getInstrumentedLibc(const Module &M) {
+  if (ClUseFullWrappers) {
+    return InstrumentedLibc::None;
+  }
   if (Triple(M.getTargetTriple()).isMusl()) {
     return InstrumentedLibc::Musl;
   }
-  if (ClInstrumentedLibc) {
-    return InstrumentedLibc::Glibc;
-  }
-  return InstrumentedLibc::None;
+  return InstrumentedLibc::Glibc;
 }
 
 PointerTagSanitizer::PointerTagSanitizer(Module &M)
@@ -961,28 +964,23 @@ static bool redirectLibcCalls(Module &M, InstrumentedLibc Libc) {
   if (Libc == InstrumentedLibc::Glibc) {
     // Preserve fortify checks even in strip-only code. Renaming also prevents
     // CodeGenPrepare from lowering an unknown-size _chk after instrumentation.
+    // Public string calls use the linker's wrappers. Hidden __GI_ aliases
+    // bind locally, and headers can also emit calls to double-underscore names.
     for (StringRef Name :
-         {"__memcpy_chk", "__memmove_chk", "__mempcpy_chk", "__memset_chk"}) {
-      std::string Wrapper = ("__wrap_" + Name).str();
-      Redirect(Name, Wrapper);
-      Redirect(("__GI_" + Name).str(), Wrapper);
-    }
-    // The linker can redirect public string calls. glibc's hidden aliases
-    // and internal entry points bypass those wrappers.
-    for (StringRef Name :
-         {"strlen",        "strcmp",         "strncmp",      "memcmp",
-          "__memcmpeq",    "memchr",         "strchrnul",    "__strchrnul",
-          "stpcpy",        "__stpcpy",       "stpncpy",      "__stpncpy",
-          "strcpy",        "strncpy",        "strcat",       "strncat",
-          "__strncat",     "mempcpy",        "__mempcpy",    "strnlen",
-          "__strnlen",     "strchr",         "strrchr",      "memrchr",
-          "__memrchr",     "rawmemchr",      "__rawmemchr",  "strcspn",
-          "strspn",        "wcslen",         "__wcslen",     "wcschr",
-          "__wcschr",      "wcsrchr",        "wmemchr",      "__wmemchr",
-          "wcscmp",        "__wcscmp",       "wmemcmp",      "__wmemcmp",
-          "wmemset",       "__wmemset",      "strcasecmp",   "__strcasecmp",
-          "strncasecmp",   "__strncasecmp",  "strcasecmp_l", "__strcasecmp_l",
-          "strncasecmp_l", "__strncasecmp_l"}) {
+         {"__memcpy_chk", "__memmove_chk", "__mempcpy_chk", "__memset_chk",
+          "__memcmpeq", "__mempcpy", "__rawmemchr", "__stpcpy", "__stpncpy",
+          "__strcasecmp", "__strcasecmp_l", "__strncasecmp_l",
+          "strlen",       "strcmp",       "strncmp",     "memcmp",
+          "memchr",       "strchrnul",    "__strchrnul", "stpcpy",
+          "stpncpy",      "strcpy",       "strncpy",     "strcat",
+          "strncat",      "__strncat",    "mempcpy",     "strnlen",
+          "__strnlen",    "strchr",       "strrchr",     "memrchr",
+          "__memrchr",    "rawmemchr",    "strcspn",     "strspn",
+          "wcslen",       "__wcslen",     "wcschr",      "__wcschr",
+          "wcsrchr",      "wmemchr",      "__wmemchr",   "wcscmp",
+          "__wcscmp",     "wmemcmp",      "__wmemcmp",   "wmemset",
+          "__wmemset",    "strcasecmp",   "strncasecmp", "__strncasecmp",
+          "strcasecmp_l", "strncasecmp_l"}) {
       std::string Wrapper = ("__wrap_" + Name).str();
       Redirect(("__GI_" + Name).str(), Wrapper);
       if (Name.starts_with("__")) {
@@ -1436,6 +1434,11 @@ void validatePTSanTarget(Module &M) {
   } else if ((Target.getArch() != Triple::x86_64 && !Target.isAArch64()) ||
              !Target.isOSLinux() || !Target.isOSBinFormatELF()) {
     Error = "PTSan requires an x86-64 or AArch64 Linux ELF target";
+  } else if (!Target.isMusl() && !Target.isGNUEnvironment() &&
+             Target.getEnvironment() != Triple::UnknownEnvironment) {
+    Error = "PTSan requires a glibc or musl target";
+  } else if (ClUseFullWrappers && Target.isMusl()) {
+    Error = "PTSan full wrappers require a glibc target";
   } else if (ClLAM && Target.getArch() != Triple::x86_64) {
     Error = "PTSan LAM mode requires an x86-64 target";
   } else {

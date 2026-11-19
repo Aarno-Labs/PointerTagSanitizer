@@ -309,8 +309,7 @@ def err_drv_ptsan_unsupported_gold : Error<
   "the gold linker is not supported with '-fsanitize=ptsan'; "
   "use '-fuse-ld=bfd' or '-fuse-ld=lld'">;
 def err_drv_ptsan_unsupported_static_glibc : Error<
-  "static glibc linking is not supported with '-fsanitize=ptsan'; "
-  "use a PTSan musl configuration">;
+  "static glibc linking is not supported with '-fsanitize-ptsan-use-full-wrappers'">;
 def err_drv_duplicate_config : Error<
   "no more than one option '--config' is allowed">;
 def err_drv_cannot_open_config_file : Error<

@@ -79,7 +79,7 @@ foreach(language c cxx)
     endforeach()
     string(APPEND libs "-Wl,--whole-archive\n-l:libclang_rt.${runtime}_glibc_dynamic-x86_64.a\n-Wl,--no-whole-archive\n")
   endif()
-  string(APPEND libs "-l:libclang_rt.${runtime}-x86_64.a\n")
+  string(APPEND libs "-l:libclang_rt.${runtime}_glibc-x86_64.a\n")
   if(shared)
     string(APPEND libs "-l:libc.so\n-l:libc_nonshared.a\n-l:ld-linux-x86-64.so.2\n")
   else()
@@ -90,8 +90,8 @@ foreach(language c cxx)
   # Response files appear AFTER application objects, preserving archive order.
   # They use library search paths from the config and contain no build paths.
   ptsan_generate_config(${config}-${language}-libs.rsp "${libs}")
-  string(REPLACE "libclang_rt.${runtime}-x86_64.a"
-    "libclang_rt.${runtime}_validate-x86_64.a" validated_libs "${libs}")
+  string(REPLACE "libclang_rt.${runtime}_glibc-x86_64.a"
+    "libclang_rt.${runtime}_validate_glibc-x86_64.a" validated_libs "${libs}")
   ptsan_generate_config(${config}-${language}-validate-libs.rsp "${validated_libs}")
 endforeach()
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS

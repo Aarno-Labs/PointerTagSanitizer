@@ -3,8 +3,8 @@
 ; See https://llvm.org/LICENSE.txt for license information.
 ; SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 ;
-; RUN: %opt_ptsan -ptsan-stop-after=late-optimization %s | FileCheck %s
-; RUN: %opt_ptsan -ptsan-instrumented-libc -ptsan-stop-after=discovery %s | FileCheck %s --check-prefix=TLS
+; RUN: %opt_ptsan_wrappers -ptsan-stop-after=late-optimization %s | FileCheck %s
+; RUN: %opt_ptsan -ptsan-stop-after=discovery %s | FileCheck %s --check-prefix=TLS
 ;
 ; Proxy linkage/visibility must match the alias, including for TLS IDs.
 ; An interposable alias must not acquire its fallback's static bounds.

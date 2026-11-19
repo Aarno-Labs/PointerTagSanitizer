@@ -58,6 +58,6 @@
 // STATIC-SAME: "--wrap=vfork"
 // STATIC-SAME: "--wrap=__libc_start_main"
 // STATIC-SAME: "--wrap=__syscall_cp_asm"
-// STATIC-PIE-SAME: "--exclude-libs=libclang_rt.ptsan.a"
+// STATIC-PIE-SAME: "--exclude-libs=libclang_rt.ptsan_musl{{(-x86_64|-aarch64)?}}.a"
 
-// DYNAMIC-NOT: "--wrap="
+// DYNAMIC-NOT: "--wrap=

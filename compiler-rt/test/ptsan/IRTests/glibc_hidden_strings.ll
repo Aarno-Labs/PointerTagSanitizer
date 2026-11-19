@@ -1,6 +1,7 @@
-; RUN: %opt_ptsan -ptsan-instrumented-libc -ptsan-stop-after=discovery %s | FileCheck %s
-; RUN: %opt_ptsan -ptsan-instrumented-libc -ptsan-32-bit-ids -ptsan-strict-mode %s -o /dev/null
-; RUN: %opt_ptsan -mtriple=x86_64-unknown-linux-musl -ptsan-instrumented-libc -ptsan-stop-after=discovery %s | FileCheck %s --check-prefix=MUSL
+; RUN: %opt_ptsan -ptsan-stop-after=discovery %s | FileCheck %s
+; RUN: %opt_ptsan_id32_strict %s -o /dev/null
+; RUN: %opt_ptsan -mtriple=x86_64-unknown-linux-musl -ptsan-stop-after=discovery %s | FileCheck %s --check-prefix=PRIVATE
+; RUN: %opt_ptsan_wrappers -ptsan-stop-after=discovery %s | FileCheck %s --check-prefix=PRIVATE
 
 ; Hidden assembly entry points bypass ELF interposition. Forward the encoded
 ; pointers to the same checked implementations used for public string calls.
@@ -20,10 +21,9 @@ define ptr @strings(ptr %a, ptr %b) {
   %copy = call ptr @__GI_memcpy(ptr %b, ptr %a, i64 %len)
   ret ptr %nul
 }
-; Musl selects instrumented libc implicitly. An explicit flag must still use
-; musl's runtime, which does not provide wrappers for glibc's hidden aliases.
-; MUSL-LABEL: define ptr @strings(
-; MUSL: call i64 @__GI_strlen(
+; PRIVATE-LABEL: define ptr @strings(
+; PRIVATE: call i64 @__GI_strlen(
+; PRIVATE: call ptr @__GI_memcpy(
 ; CHECK-LABEL: define ptr @strings(
 ; CHECK: %len = call i64 @__wrap_strlen(ptr %a)
 ; CHECK-NEXT: %cmp = call i32 @__wrap_strncmp(ptr %a, ptr %b, i64 %len)
@@ -43,7 +43,22 @@ define i64 @private_assembly(ptr %a, ptr %b, i64 %n) {
   %result = add i64 %shift, %extended
   ret i64 %result
 }
+; PRIVATE-LABEL: define i64 @private_assembly(
+; PRIVATE: call i64 @__mpn_lshift(
+; PRIVATE: call i32 @__GI___wmemcmp(
+; PRIVATE: call i64 @__wcslen(
 ; CHECK-LABEL: define i64 @private_assembly(
 ; CHECK: %shift = call i64 @__wrap___mpn_lshift(ptr %a, ptr %b, i64 %n, i32 1)
 ; CHECK-NEXT: %cmp = call i32 @__wrap___wmemcmp(ptr %a, ptr %b, i64 %n)
 ; CHECK-NEXT: %len = call i64 @__wrap___wcslen(ptr %a)
+
+; glibc's installed string.h declares __mempcpy for application use.
+declare ptr @__mempcpy(ptr, ptr, i64)
+define ptr @public_alias(ptr %dst, ptr %src, i64 %n) {
+  %result = call ptr @__mempcpy(ptr %dst, ptr %src, i64 %n)
+  ret ptr %result
+}
+; PRIVATE-LABEL: define ptr @public_alias(
+; PRIVATE: call ptr @__mempcpy(ptr %dst, ptr %src, i64 %n)
+; CHECK-LABEL: define ptr @public_alias(
+; CHECK: call ptr @__wrap___mempcpy(ptr %dst, ptr %src, i64 %n)

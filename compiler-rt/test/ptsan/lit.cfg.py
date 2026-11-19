@@ -21,8 +21,12 @@ config.scripts_root = os.path.join(config.test_source_root, "../../lib/ptsan/scr
 
 
 # Setup default compiler flags used with -fsanitize=ptsan option.
-clang_ptsan_cflags = [
-    "-fsanitize=ptsan", "-g", "-fsanitize-ptsan-runtime-validate",
+# Strict compile-only tests select the target's instrumented libc. Runtime
+# tests that link it use the Musl or Glibc suite's configured compiler.
+plain_flags = ["-fsanitize=ptsan", "-fsanitize-ptsan-use-full-wrappers"]
+strict_flags = ["-fsanitize=ptsan", "-fsanitize-ptsan-strict-mode"]
+clang_ptsan_cflags = plain_flags + [
+    "-g", "-fsanitize-ptsan-runtime-validate",
     "-fno-discard-value-names", "-mllvm", "-ptsan-print-stats"] + [config.target_cflags]
 
 # Unsuffixed commands always use ID16; ID32 runs opt in by name.
@@ -35,8 +39,10 @@ def build_invocation(compile_flags):
 
 config.substitutions.append(("%clang_raw ", config.clang))
 config.substitutions.append(("%clangxx_raw ", build_invocation(config.cxx_mode_flags)))
-plain_flags = ["-fsanitize=ptsan"]
 config.substitutions.append(("%clang_ptsan_plain ", build_invocation(plain_flags)))
+config.substitutions.append(("%clang_ptsan_strict ", build_invocation(strict_flags)))
+config.substitutions.append(("%clang_ptsan_id32_strict ",
+                             build_invocation(strict_flags + id32_flags)))
 config.substitutions.append(("%clangxx_ptsan_plain ",
                              build_invocation(config.cxx_mode_flags + plain_flags)))
 strip_flags = ["-mllvm", "-ptsan-strip-ids"]
@@ -51,7 +57,11 @@ config.substitutions.append(
     ("%opt ", " -O2 "))
 config.substitutions.append(("%exe", "a.out"))
 config.substitutions.append(("%ptsan_patcher", os.path.join(config.scripts_root, "ptsan_patcher.py")))
-config.substitutions.append(("%opt_ptsan ", "opt -passes='ptsan' -S "))
+opt_ptsan = "opt -passes='ptsan' -S "
+config.substitutions.append(("%opt_ptsan ", opt_ptsan))
+config.substitutions.append(("%opt_ptsan_wrappers ", opt_ptsan + "-ptsan-use-full-wrappers "))
+config.substitutions.append(("%opt_ptsan_id32_strict ",
+                             opt_ptsan + "-ptsan-32-bit-ids -ptsan-strict-mode "))
 config.substitutions.append(("%llc", "llc "))
 config.substitutions.append(("%ptsan_target_triple", config.target_triple))
 
