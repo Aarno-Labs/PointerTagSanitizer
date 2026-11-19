@@ -58,6 +58,7 @@ jobs:
       CI_SUITE: ${{ inputs.suite }}
       BUILD_DIR: ${{ format('/home/ptsan-ci/builds/PointerTagSanitizer-private/{0}', matrix.group) }}
       MUSL_SOURCE: /home/ptsan-ci/sources/musl
+      GLIBC_SOURCE: /home/ptsan-ci/sources/glibc
       LAM_DEPENDENCIES: ${{ matrix.group == 'lam' && 'ON' || 'OFF' }}
       GLIBC_MODE: ${{ matrix.group == 'id32' && 'glibc-id32' || matrix.group == 'lam' && 'glibc-lam' || 'glibc' }}
       MUSL_NONSTRICT_MODE: ${{ matrix.group == 'id32' && 'musl-nonstrict-id32' || matrix.group == 'lam' && 'musl-nonstrict-lam' || 'musl-nonstrict' }}
@@ -203,6 +204,16 @@ jobs:
             echo "musl $tag: $revision"
           } 2>&1 | tee ci-results/musl-source.log
 
+      - name: Copy pinned glibc source
+        if: ${{ inputs.glibc }}
+        run: |
+          set -euo pipefail
+          expected=f762ccf84f122d1354f103a151cba8bde797d521
+          test "$(git -C "$GLIBC_SOURCE" rev-parse HEAD)" = "$expected"
+          test -z "$(git -C "$GLIBC_SOURCE" status --porcelain --untracked-files=all)"
+          cp -a "$GLIBC_SOURCE" "$BUILD_DIR/glibc-src"
+          echo "PTSAN_GLIBC_SOURCE_DIR=$BUILD_DIR/glibc-src" >> "$GITHUB_ENV"
+
       - name: Fetch Fleetbench and pinned Bazel
         id: fleetbench_source
         if: ${{ (inputs.suite == 'all' || inputs.suite == 'fleetbench') && (matrix.group == 'software' || matrix.group == 'id32') }}
@@ -224,7 +235,7 @@ jobs:
             -DPTSAN_MUSL_SOURCE_DIR="$BUILD_DIR/musl-src" \
             -DPTSAN_BUILD_LAM_DEPENDENCIES="$LAM_DEPENDENCIES" \
             -DPTSAN_ID32_STACK_TEMPORAL_SAFETY=1 \
-            -DPTSAN_BUILD_GLIBC=${{ inputs.glibc && 'ON' || 'OFF' }} \
+            -DPTSAN_GLIBC_SOURCE_DIR="${PTSAN_GLIBC_SOURCE_DIR:-}" \
             -DLLVM_LIT_ARGS="-sv -j$(nproc) --timeout=300" \
             2>&1 | tee ci-results/configure.log
 

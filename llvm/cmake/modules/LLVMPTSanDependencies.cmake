@@ -23,7 +23,6 @@ set(PTSAN_DEPENDENCIES_DIR "${LLVM_BINARY_DIR}/ptsan" CACHE PATH
   "Build and installation directory for PTSan dependencies")
 set(PTSAN_MUSL_SOURCE_DIR "" CACHE PATH "Path to an existing musl source tree")
 set(PTSAN_GLIBC_SOURCE_DIR "" CACHE PATH "Path to an existing glibc 2.43 source tree")
-option(PTSAN_BUILD_GLIBC "Build instrumented glibc (download sources if needed)" OFF)
 
 set(PTSAN_ID32_STACK_TEMPORAL_SAFETY 1 CACHE STRING
   "Stack temporal safety level for ID32 dependencies and generated configs (0 or 1)")
@@ -186,7 +185,7 @@ if(NOT LLVM_ENABLE_IDE)
     DEPENDS ptsan-dependencies COMPONENT ptsan-dependencies)
 endif()
 
-if(PTSAN_MUSL_SOURCE_DIR OR PTSAN_GLIBC_SOURCE_DIR OR PTSAN_BUILD_GLIBC)
+if(PTSAN_MUSL_SOURCE_DIR OR PTSAN_GLIBC_SOURCE_DIR)
   if(CMAKE_HOST_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$")
     set(ptsan_libc_arch aarch64)
   elseif(CMAKE_HOST_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")

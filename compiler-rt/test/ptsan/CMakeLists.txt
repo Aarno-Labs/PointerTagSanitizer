@@ -68,7 +68,7 @@ endif()
 
 # Like the musl suite, this is opt-in and never falls back to the host libc.
 if(LLVM_ENABLE_PTSAN_DEPENDENCIES AND LLVM_INCLUDE_RUNTIMES AND
-   (PTSAN_BUILD_GLIBC OR PTSAN_GLIBC_SOURCE_DIR) AND
+   PTSAN_GLIBC_SOURCE_DIR AND
    NOT COMPILER_RT_STANDALONE_BUILD AND NOT LLVM_RUNTIMES_BUILD)
   # Match the default modes before the dependency targets are defined later in
   # the LLVM configure. An explicit cache value selects the same subset in both.

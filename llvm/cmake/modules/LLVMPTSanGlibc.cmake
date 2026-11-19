@@ -4,7 +4,7 @@
 
 # glibc owns its configure/Make rules. CMake owns tool dependencies, variants,
 # staging and application configurations, as it does for instrumented musl.
-if(NOT PTSAN_BUILD_GLIBC AND NOT PTSAN_GLIBC_SOURCE_DIR)
+if(NOT PTSAN_GLIBC_SOURCE_DIR)
   return()
 endif()
 if(NOT ptsan_libc_arch STREQUAL "x86_64")
@@ -28,25 +28,12 @@ foreach(mode IN LISTS PTSAN_GLIBC_MODES)
   endif()
 endforeach()
 
-if(PTSAN_GLIBC_SOURCE_DIR)
-  if(NOT EXISTS "${PTSAN_GLIBC_SOURCE_DIR}/configure")
-    message(FATAL_ERROR "PTSAN_GLIBC_SOURCE_DIR must name a glibc 2.43 source tree")
-  endif()
-  add_custom_target(ptsan-glibc-source)
-  set(ptsan_glibc_source "${PTSAN_GLIBC_SOURCE_DIR}")
-else()
-  set(ptsan_glibc_source "${PTSAN_DEPENDENCIES_DIR}/src/glibc-2.43")
-  ExternalProject_Add(ptsan-glibc-source
-    URL https://ftp.gnu.org/gnu/glibc/glibc-2.43.tar.xz
-    URL_HASH SHA256=d9c86c6b5dbddb43a3e08270c5844fc5177d19442cf5b8df4be7c07cd5fa3831
-    SOURCE_DIR "${ptsan_glibc_source}"
-    PREFIX "${PTSAN_DEPENDENCIES_DIR}/glibc-source"
-    EXCLUDE_FROM_ALL TRUE
-    CONFIGURE_COMMAND "" BUILD_COMMAND "" INSTALL_COMMAND "")
+if(NOT EXISTS "${PTSAN_GLIBC_SOURCE_DIR}/configure")
+  message(FATAL_ERROR "PTSAN_GLIBC_SOURCE_DIR must name a glibc 2.43 source tree")
 endif()
 
 # Upstream glibc Make expands these paths into whitespace-separated lists.
-foreach(path "${ptsan_glibc_source}" "${PTSAN_DEPENDENCIES_DIR}"
+foreach(path "${PTSAN_GLIBC_SOURCE_DIR}" "${PTSAN_DEPENDENCIES_DIR}"
     "${ptsan_source}" "${LLVM_RUNTIME_OUTPUT_INTDIR}")
   if(path MATCHES "[ \t\n]")
     message(FATAL_ERROR "glibc Make requires paths without whitespace: ${path}")
@@ -108,12 +95,12 @@ function(ptsan_add_glibc mode)
     endif()
   endif()
   ExternalProject_Add(ptsan-glibc-${mode}-libc-build
-    SOURCE_DIR "${ptsan_glibc_source}"
+    SOURCE_DIR "${PTSAN_GLIBC_SOURCE_DIR}"
     BINARY_DIR "${binary}"
     PREFIX "${root}/external-project"
     DOWNLOAD_COMMAND "" UPDATE_COMMAND ""
     EXCLUDE_FROM_ALL TRUE
-    DEPENDS ${ptsan_tools} llvm-nm ptsan-glibc-source
+    DEPENDS ${ptsan_tools} llvm-nm
     CONFIGURE_COMMAND ${CMAKE_COMMAND}
       -DPTSAN_SOURCE_DIR=<SOURCE_DIR> -DPTSAN_BINARY_DIR=<BINARY_DIR>
       -DPTSAN_CLANG=${ptsan_clang} -DPTSAN_MAKE=${PTSAN_MAKE}
@@ -128,7 +115,7 @@ function(ptsan_add_glibc mode)
     BUILD_BYPRODUCTS ${byproducts}
     USES_TERMINAL_CONFIGURE TRUE USES_TERMINAL_BUILD TRUE USES_TERMINAL_INSTALL TRUE)
   ExternalProject_Add_StepDependencies(ptsan-glibc-${mode}-libc-build configure
-    "$<TARGET_FILE:clang>" ${configparms}
+    "${PTSAN_GLIBC_SOURCE_DIR}/configure" "$<TARGET_FILE:clang>" ${configparms}
     "${ptsan_glibc_scripts}/LLVMPTSanConfigureGlibc.cmake")
   if(shared)
     ExternalProject_Add_StepDependencies(ptsan-glibc-${mode}-libc-build configure
@@ -257,7 +244,7 @@ if(PTSAN_GLIBC_UPSTREAM_TESTS)
   find_package(Python3 REQUIRED COMPONENTS Interpreter)
   add_custom_target(check-ptsan-glibc-upstream
     COMMAND ${Python3_EXECUTABLE} "${ptsan_source}/utils/ptsan_glibc/check-upstream.py"
-      --source "${ptsan_glibc_source}" --plain "${ptsan_glibc_plain}/build"
+      --source "${PTSAN_GLIBC_SOURCE_DIR}" --plain "${ptsan_glibc_plain}/build"
       --build "${PTSAN_DEPENDENCIES_DIR}/glibc-${PTSAN_GLIBC_UPSTREAM_MODE}/build"
       --compiler "${ptsan_clang}"
       --config-prefix "${LLVM_RUNTIME_OUTPUT_INTDIR}/ptsan-glibc-${PTSAN_GLIBC_UPSTREAM_MODE}"
