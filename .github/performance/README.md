@@ -42,7 +42,8 @@ formatting directly would multiply that displayed value by 100 again.
 Undefined/excluded numeric values are blank, not zero. Fleetbench times are CPU
 seconds per iteration, from one-second measurement loops, rather than whole-run times.
 
-`primary-summary.csv` has one header row and these columns:
+For `suite=all`, `primary-summary.csv` has one header row and the columns below.
+A focused run includes just the selected suite between the baseline and success columns.
 
 | Column | Meaning |
 |---|---|
@@ -52,20 +53,21 @@ seconds per iteration, from one-second measurement loops, rather than whole-run 
 | D | MultiSource included benchmark count |
 | E | SPEC overhead (%) |
 | F | SPEC included benchmark count |
-| G | Fleetbench overhead (%) for software/ID32; otherwise overall report success |
-| H | Fleetbench included case count (software/ID32 only) |
-| I | Overall report success (software/ID32 only) |
+| G | Fleetbench overhead (%) when selected, otherwise overall report success |
+| H | Fleetbench included case count (when Fleetbench is selected) |
+| I | Overall report success (when Fleetbench is selected) |
 
 For `software`, rows 2–4 are glibc/plain-glibc, musl-strict/plain-musl, and
 musl-nonstrict/plain-musl. For `lam`, the same rows use the corresponding LAM
 configurations; `id32` uses the corresponding ID32 configurations. For `glibc-stack-off`, row 2 is glibc/plain-glibc and row 3 is
 glibc-lam/plain-glibc; both instrumented variants have stack temporal safety off.
-The paper group has no musl rows. Consult `summary.md` for this run's actual group.
+The `instrumented-glibc` group compares strict and non-strict shared ID32 against
+plain glibc. Consult `summary.md` for the selected group.
 
 ## How the numbers are calculated
 
 Measurements use MultiSource train inputs, SPEC rate ref inputs, and the supported
-17 Fleetbench cases (software and ID32 groups), running
+17 Fleetbench cases for groups that include it, running
 serially on one pinned logical CPU. Internal PTSan runtime validation is off.
 The plan and environment files record the selected configuration and CPU policy.
 
@@ -112,7 +114,7 @@ expected failure can match without qualifying for a performance ratio.
   results. SPEC adds a benchmark directory and has `execution.json` for child
   statuses/diagnostics. MultiSource has lit `results.json` and `failure-output/`.
 - `measurements-multisource.json`, `measurements-spec.json`,
-  `measurements-fleetbench.json` (software/ID32): separate suite
+  `measurements-fleetbench.json` (when selected): separate suite
   measurement records before aggregation.
 - `../fleetbench/`: pinned source/Bazel provenance, resolved lockfile, per-mode
   build commands, compiler configs, and build logs.

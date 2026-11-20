@@ -4,13 +4,15 @@ import os
 from pathlib import Path
 import subprocess
 
+from ptsan_ci_modes import performance_baselines
+
 
 def main():
     build = Path(os.environ['BUILD_DIR']).resolve()
     source = Path(os.environ['GITHUB_WORKSPACE']).resolve()
     results = source / 'ci-results/performance/dependencies'
     results.mkdir(parents=True, exist_ok=True)
-    glibc_only = os.environ.get('PERF_GROUP') == 'glibc-stack-off'
+    glibc_only = 'plain-musl' not in performance_baselines(os.environ.get('PERF_GROUP'))
     if not glibc_only:
         baseline = build / 'ptsan/musl-baseline'
         # CMake owns the recipe and compiler configs. CI only audits its output.

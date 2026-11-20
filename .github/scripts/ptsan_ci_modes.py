@@ -56,3 +56,9 @@ MODES = DEFAULT_MODES + EXPERIMENTAL_MODES
 def selected_modes(group):
     return {"software": BASE_MODES, "lam": LAM_MODES, "id32": ID32_MODES, "all": DEFAULT_MODES,
             "instrumented-glibc": EXPERIMENTAL_MODES}[group]
+
+
+def performance_baselines(group):
+    if group in ("glibc-stack-off", "instrumented-glibc"):
+        return ("plain-glibc",)
+    return BASELINES

@@ -4,22 +4,28 @@ The **PTSan CI** correctness workflow accepts a benchmark-suite selector:
 `all` (default), `multisource`, `spec`, or `fleetbench`. A focused run
 still runs the full default compiler/dependency build, but skips
 source setup, builds, and validation for the other benchmark suites. Fleetbench
-is available for the `software` and `id32` groups, not `lam`.
+is available for the `software`, `id32`, and `instrumented-glibc` groups.
+
+Select **group: instrumented-glibc** in either workflow to benchmark strict and
+non-strict shared ID32 glibc. Correctness also runs `check-ptsan-glibc`.
+The runner needs Bison 3 or newer and a clean glibc 2.43 Git checkout at
+`/home/ptsan-ci/sources/glibc`. The separate `glibc` checkbox adds the lit
+suite to other correctness groups.
 
 Dispatch **PTSan performance** on the branch being measured. Select `software`
-(default), `lam`, `id32`, or `glibc-stack-off` to run one group. Select `all` to
-run all four groups sequentially, starting with `id32`; a failure in
-one group does not prevent the remaining groups from running. Separately select
+(default), `lam`, `id32`, `glibc-stack-off`, or `instrumented-glibc` to run one
+group. Select `all` to run the four standard groups sequentially, starting with
+`id32`. If a group fails, the remaining groups still run. Separately select
 the suite: `all` (default), `multisource`, `spec`, or `fleetbench`.
 The `software` group excludes LAM; the paper group explicitly includes both
-encodings. Fleetbench runs only in the `software` and `id32` groups, so selecting
-all groups with just Fleetbench runs those two groups.
+encodings. Selecting `all` groups with just Fleetbench runs `software` and `id32`.
 
 | Group | Configurations |
 |---|---|
 | software | plain-glibc, plain-musl, glibc, musl-nonstrict, musl-strict |
 | lam | plain-glibc, plain-musl, glibc-lam, musl-nonstrict-lam, musl-strict-lam |
 | id32 | plain-glibc, plain-musl, glibc-id32, musl-nonstrict-id32, musl-strict-id32 |
+| instrumented-glibc | plain-glibc, glibc-instrumented-id32, glibc-instrumented-nonstrict-id32 |
 | glibc-stack-off | plain-glibc, glibc, glibc-lam; paper-style stack/arithmetic policy |
 
 All groups build fresh benchmark binaries. The **plain glibc baseline uses our
@@ -136,8 +142,8 @@ CPU affinity or performance claims. Do not substitute guessed sizes or summed
 multi-socket cache totals. The defaults describe CPU 3's cache topology, not
 every core on the machine.
 
-Strict ID32 Cord and Protobuf are built in a separate
-`musl-strict-id32-indicator` output root.
+Strict ID32 Cord and Protobuf use a separate `-indicator` output root for
+each instrumented libc.
 The build plan, compiler config, and result rows record this exception; other
 strict ID32 cases remain markerless. Protobuf uses Cord internally, and Cordz's
 occasional stack sampling reaches Abseil's native frame walker in both workloads.
@@ -241,7 +247,7 @@ job uses the corresponding LAM configurations. Other comparisons remain
 available below that table. `performance/summary.md`
 contains expanded per-benchmark tables; `comparison.json` contains every ratio
 and exclusion; `measurements.json` combines the separate
-`measurements-multisource.json`, `measurements-spec.json`, and (for software/ID32)
+`measurements-multisource.json`, `measurements-spec.json`, and (for groups running Fleetbench)
 `measurements-fleetbench.json` records. Each suite
 has its own start marker and before/after environment records. A missing or
 interrupted suite makes the combined report incomplete.

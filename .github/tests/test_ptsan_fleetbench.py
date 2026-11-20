@@ -11,7 +11,7 @@ from unittest.mock import patch
 SCRIPTS = Path(__file__).resolve().parents[1] / 'scripts'
 sys.path.insert(0, str(SCRIPTS))
 import ptsan_fleetbench as fleet
-from ptsan_ci_modes import BASE_MODES, ID32_MODES, CONFIGURATIONS
+from ptsan_ci_modes import BASELINES, BASE_MODES, ID32_MODES, CONFIGURATIONS
 
 
 spec = importlib.util.spec_from_file_location('compiler', SCRIPTS / 'ptsan-fleetbench-compiler.py')
@@ -214,7 +214,7 @@ cc_toolchain_config(name="local", tool_paths={"gcc":"/native/clang", "ar":"/usr/
         strict = CONFIGURATIONS['musl-strict-id32']
         self.assertTrue(strict.strict)
         self.assertEqual(strict.cxx, '--config=ptsan-musl-id32-strict.cfg')
-        for mode in BASE_MODES + ID32_MODES + fleet.BASELINES:
+        for mode in BASE_MODES + ID32_MODES + BASELINES:
             for family in fleet.FAMILIES:
                 expected = mode + '-indicator' if mode == 'musl-strict-id32' \
                     and family in ('cord', 'proto') else mode

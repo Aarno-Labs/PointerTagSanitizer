@@ -20,7 +20,7 @@ import urllib.request
 
 from ptsan_ci_builds import minimal_environment, stop_group, write_json
 from ptsan_ci_config import benchmark_flags
-from ptsan_ci_modes import BASELINES, CONFIGURATIONS, selected_modes
+from ptsan_ci_modes import CONFIGURATIONS, performance_baselines, selected_modes
 
 REVISION = '86b091782b7600c3c806cb8bc70c51acc5fad64b'
 BAZEL_SHA256 = '18417fdee645a8dc08bc3f27e33f71a5681f9f14661b33ac48536a31dc8d00f1'
@@ -211,7 +211,7 @@ def build_modes(build, workspace, performance=False, group='software',
     root = build / 'fleetbench'
     source = root / 'src'
     results = workspace / 'ci-results/fleetbench'
-    selected = (BASELINES if performance else ()) + selected_modes(group)
+    selected = (performance_baselines(group) if performance else ()) + selected_modes(group)
     plan = {'modes': list(selected), 'group': group, 'performance': performance, 'revision': REVISION,
             'families': FAMILIES, 'builds': {}}
     write_json(root / 'plan.json', plan)

@@ -27,7 +27,7 @@ class ConfigurationTests(unittest.TestCase):
             self.assertEqual(invocation.removesuffix(' \\'),
                              'ninja -C "$BUILD_DIR" -j"$(nproc)"' + targets)
 
-    def test_workflows_copy_verified_local_musl_source(self):
+    def test_workflows_copy_pinned_local_libc_sources(self):
         workflows = SCRIPTS.parent / 'workflows'
         revision = '9fa28ece75d8a2191de7c5bb53bed224c5947417'
         for name in ('ptsan-ci.yml', 'ptsan-performance.yml'):
@@ -38,10 +38,13 @@ class ConfigurationTests(unittest.TestCase):
             self.assertIn('status --porcelain --untracked-files=all', workflow)
             self.assertIn('cp -a "$MUSL_SOURCE" "$BUILD_DIR/musl-src"', workflow)
             self.assertNotIn('https://git.musl-libc.org', workflow)
+            self.assertIn('GLIBC_SOURCE: /home/ptsan-ci/sources/glibc', workflow)
+            self.assertIn('f762ccf84f122d1354f103a151cba8bde797d521', workflow)
+            self.assertIn('cp -a "$GLIBC_SOURCE" "$BUILD_DIR/glibc-src"', workflow)
 
     def test_correctness_all_groups_use_the_selected_matrix_group(self):
         workflow = (SCRIPTS.parent / 'workflows/ptsan-ci.yml').read_text()
-        self.assertIn('options: [software, lam, id32, all]', workflow)
+        self.assertIn('options: [software, lam, id32, instrumented-glibc, all]', workflow)
         self.assertIn('CI_GROUP: ${{ matrix.group }}', workflow)
         self.assertIn('max-parallel: 1', workflow)
         self.assertIn('fail-fast: false', workflow)
@@ -49,6 +52,8 @@ class ConfigurationTests(unittest.TestCase):
         self.assertIn("inputs.suite == 'fleetbench' && '[\"software\", \"id32\"]'", workflow)
         self.assertIn('name: ptsan-ci-${{ matrix.group }}-', workflow)
         for name in ('Require working LAM_U48',
+                     'Copy pinned glibc source',
+                     'Run instrumented glibc regressions',
                      'Fetch Fleetbench and pinned Bazel',
                      'Run host-libc regressions',
                      'Check selected runtime and C++ dependencies'):
@@ -66,16 +71,16 @@ class ConfigurationTests(unittest.TestCase):
             'multisource': (
                 'Fetch LLVM test-suite source',
                 'Build MultiSource benchmarks',
-                'Validate MultiSource with glibc',
-                'Validate MultiSource with non-strict musl',
-                'Validate MultiSource with strict musl',
+                'Validate MultiSource with system glibc',
+                'Validate MultiSource with ${{ env.NONSTRICT_MODE }}',
+                'Validate MultiSource with ${{ env.STRICT_MODE }}',
             ),
             'spec': (
                 'Check SPEC installation access',
                 'Build SPEC benchmarks',
-                'Validate SPEC test inputs with glibc',
-                'Validate SPEC test inputs with non-strict musl',
-                'Validate SPEC test inputs with strict musl',
+                'Validate SPEC test inputs with system glibc',
+                'Validate SPEC test inputs with ${{ env.NONSTRICT_MODE }}',
+                'Validate SPEC test inputs with ${{ env.STRICT_MODE }}',
                 'Validate SPEC ref inputs',
             ),
             'fleetbench': (
@@ -144,8 +149,9 @@ class ConfigurationTests(unittest.TestCase):
         section = section.split('\n      - name:', 1)[0]
         self.assertIn('id_bits=32', section)
         self.assertNotIn('id_bits=31', section)
-        self.assertIn('id_bits=32\n              stack_temporal=1', section)
-        self.assertIn('id_bits=15\n              stack_temporal=1', section)
+        self.assertIn('id_bits=15', section)
+        self.assertIn('stack_temporal=1', section)
+        self.assertIn('configs=(glibc-id32-nonstrict-shared glibc-id32-strict-shared)', section)
         self.assertIn('-ptsan-stack-temporal-safety="$stack_temporal"', section)
 
 

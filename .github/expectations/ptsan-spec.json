@@ -23,8 +23,30 @@
     "999.specrand_ir"
   ],
   "configurations": {
-    "glibc-instrumented-id32": {},
-    "glibc-instrumented-nonstrict-id32": {},
+    "glibc-instrumented-id32": {
+      "510.parest_r": {
+        "category": "stack-out-of-bounds",
+        "valid": "RE",
+        "child_statuses": [
+          256
+        ],
+        "diagnostics": [
+          "access"
+        ]
+      }
+    },
+    "glibc-instrumented-nonstrict-id32": {
+      "510.parest_r": {
+        "category": "stack-out-of-bounds",
+        "valid": "RE",
+        "child_statuses": [
+          256
+        ],
+        "diagnostics": [
+          "access"
+        ]
+      }
+    },
     "glibc-id32": {
       "510.parest_r": {
         "category": "stack-out-of-bounds",

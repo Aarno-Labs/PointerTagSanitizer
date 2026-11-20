@@ -20,7 +20,7 @@ spec.loader.exec_module(performance)
 class PerformanceTests(unittest.TestCase):
     def test_all_groups_use_the_selected_matrix_group(self):
         workflow = (SCRIPTS.parent / 'workflows/ptsan-performance.yml').read_text()
-        self.assertIn('options: [software, lam, id32, glibc-stack-off, all]', workflow)
+        self.assertIn('options: [software, lam, id32, glibc-stack-off, instrumented-glibc, all]', workflow)
         self.assertIn('PERF_GROUP: ${{ matrix.group }}', workflow)
         self.assertIn('max-parallel: 1', workflow)
         self.assertIn('fail-fast: false', workflow)
@@ -31,6 +31,7 @@ class PerformanceTests(unittest.TestCase):
             section = section.split('\n      - name:', 1)[0]
             self.assertIn("matrix.group == 'software'", section)
             self.assertIn("matrix.group == 'id32'", section)
+            self.assertIn("matrix.group == 'instrumented-glibc'", section)
             self.assertNotIn('inputs.group', section)
 
     def test_workflow_can_select_benchmark_suite(self):
@@ -135,6 +136,13 @@ class PerformanceTests(unittest.TestCase):
         self.assertEqual(performance.primary_pairs('id32'), [
             ('glibc-id32', 'plain-glibc'), ('musl-strict-id32', 'plain-musl'),
             ('musl-nonstrict-id32', 'plain-musl')])
+
+    def test_instrumented_glibc_performance_group(self):
+        checked = ('glibc-instrumented-id32', 'glibc-instrumented-nonstrict-id32')
+        self.assertEqual(performance.modes('instrumented-glibc'), ('plain-glibc',) + checked)
+        self.assertEqual(performance.suites('instrumented-glibc'), performance.SUITES)
+        self.assertEqual(performance.primary_pairs('instrumented-glibc'),
+                         [(mode, 'plain-glibc') for mode in checked])
 
     def test_glibc_modes_keep_matching_compile_and_link_configs(self):
         for mode, prefix in (

@@ -16,7 +16,7 @@ import sys
 import time
 
 from ptsan_ci_builds import jobserver, minimal_environment, run_build_batch, stop_group, write_json
-from ptsan_ci_modes import BASELINES, selected_modes
+from ptsan_ci_modes import BASELINES, performance_baselines, selected_modes
 from ptsan_ci_config import multisource_command, multisource_lit, spec_arguments, spec_benchmarks
 from check_ptsan_spec import check_result, inspect_case
 import ptsan_fleetbench as fleet
@@ -28,7 +28,7 @@ SUITES = ('multisource', 'spec', 'fleetbench')
 
 def suites(group):
     # Fleetbench's validated recipe currently covers software decoding only.
-    return SUITES if group in ('software', 'id32') else SUITES[:2]
+    return SUITES if group in ('software', 'id32', 'instrumented-glibc') else SUITES[:2]
 
 
 def load(name, filename):
@@ -46,7 +46,7 @@ ms = ms_runner.checker
 def modes(group):
     if group == 'glibc-stack-off':
         return ('plain-glibc', 'glibc', 'glibc-lam')
-    return BASELINES + selected_modes(group)
+    return performance_baselines(group) + selected_modes(group)
 
 
 def benchmark_policy(group):
@@ -479,8 +479,8 @@ def collect_measurements(results):
 
 
 def primary_pairs(group):
-    if group == 'glibc-stack-off':
-        return [('glibc', 'plain-glibc'), ('glibc-lam', 'plain-glibc')]
+    if group in ('glibc-stack-off', 'instrumented-glibc'):
+        return [(mode, 'plain-glibc') for mode in modes(group) if mode != 'plain-glibc']
     suffix = {'software': '', 'lam': '-lam', 'id32': '-id32'}[group]
     return [(mode + suffix, baseline) for mode, baseline in (
         ('glibc', 'plain-glibc'), ('musl-strict', 'plain-musl'), ('musl-nonstrict', 'plain-musl'))]
@@ -629,7 +629,8 @@ def main():
     parser.add_argument('action', nargs='?', choices=['build', 'run', 'report'])
     parser.add_argument('--suite', choices=('all', *SUITES), default='all',
                         help='suite to build or run')
-    parser.add_argument('--group', choices=['software', 'lam', 'id32', 'glibc-stack-off'], default='software')
+    parser.add_argument('--group', choices=['software', 'lam', 'id32', 'glibc-stack-off', 'instrumented-glibc'],
+                        default='software')
     parser.add_argument('--build-worker', type=Path)
     parser.add_argument('--repetitions', type=int, default=3)
     parser.add_argument('--cpu', type=int, default=0)
