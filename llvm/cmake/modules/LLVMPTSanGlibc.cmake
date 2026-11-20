@@ -12,6 +12,10 @@ if(NOT ptsan_libc_arch STREQUAL "x86_64")
 endif()
 find_program(PTSAN_GLIBC_BUILD_CC NAMES gcc REQUIRED)
 find_package(BISON 3.0 REQUIRED)
+get_filename_component(ptsan_bison_bindir "${BISON_EXECUTABLE}" DIRECTORY)
+get_filename_component(ptsan_bison_prefix "${ptsan_bison_bindir}" DIRECTORY)
+set(ptsan_glibc_make ${CMAKE_COMMAND} -E env
+  "BISON_PKGDATADIR=${ptsan_bison_prefix}/share/bison" ${PTSAN_MAKE})
 set(PTSAN_GLIBC_MODES
   "strict;id32-strict;id32-nonstrict;id32-strict-shared;id32-nonstrict-shared" CACHE STRING
   "Instrumented glibc modes: strict, nonstrict, id32-strict, id32-nonstrict, id32-strict-shared, id32-nonstrict-shared")
@@ -71,7 +75,7 @@ function(ptsan_add_glibc mode)
   set(install "${root}/libc/lib")
   set(configparms "")
   set(build_targets lib)
-  set(build_libs COMMAND ${PTSAN_MAKE} -C <BINARY_DIR>
+  set(build_libs COMMAND ${ptsan_glibc_make} -C <BINARY_DIR>
     -j${PTSAN_LIBC_BUILD_JOBS} --output-sync=target math/others)
   if(NOT shared)
     # Clang links sanitizer executables with -lresolv. Supply the checked archive
@@ -112,7 +116,7 @@ function(ptsan_add_glibc mode)
       -DPTSAN_BUILD_CC=${PTSAN_GLIBC_BUILD_CC} -DPTSAN_BISON=${BISON_EXECUTABLE}
       -DPTSAN_HEADERS=${ptsan_glibc_headers} -DPTSAN_CONFIGPARMS=${configparms}
       -P "${ptsan_glibc_scripts}/LLVMPTSanConfigureGlibc.cmake"
-    BUILD_COMMAND ${PTSAN_MAKE} -C <BINARY_DIR>
+    BUILD_COMMAND ${ptsan_glibc_make} -C <BINARY_DIR>
       -j${PTSAN_LIBC_BUILD_JOBS} --output-sync=target ${build_targets}
       ${build_libs}
     INSTALL_COMMAND ${install_commands}
