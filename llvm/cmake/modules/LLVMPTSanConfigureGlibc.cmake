@@ -15,7 +15,7 @@ endif()
 execute_process(
   COMMAND "${CMAKE_COMMAND}" -E env LC_ALL=C "BISON=${PTSAN_BISON}"
     "${PTSAN_SOURCE_DIR}/configure" --prefix=/usr --libdir=/usr/lib
-    --enable-shared --disable-default-pie --disable-multi-arch --disable-werror
+    --disable-multi-arch --disable-werror
     "--with-headers=${PTSAN_HEADERS}" "CC=${PTSAN_CLANG}" "CXX=${PTSAN_CLANG}++"
     "BUILD_CC=${PTSAN_BUILD_CC}" "CFLAGS=-O2 -g"
   WORKING_DIRECTORY "${PTSAN_BINARY_DIR}" COMMAND_ERROR_IS_FATAL ANY)
