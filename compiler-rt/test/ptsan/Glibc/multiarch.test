@@ -1,0 +1,4 @@
+# REQUIRES: glibc-shared
+# RUN: llvm-readelf --symbols %glibc_libc | FileCheck %s
+
+# CHECK: IFUNC   GLOBAL DEFAULT {{[0-9]+}} memcpy@@GLIBC_2.14

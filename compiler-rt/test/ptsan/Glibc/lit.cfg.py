@@ -24,6 +24,18 @@ else:
 compiler = shlex.quote(config.glibc_compiler)
 config.substitutions.append(("%glibc_clang", compiler))
 prefix = config.glibc_config
+libc = os.path.realpath(
+    os.path.join(
+        os.path.dirname(prefix),
+        "..",
+        "ptsan",
+        "glibc-" + mode,
+        "libc",
+        "lib",
+        "libc.so.6",
+    )
+)
+config.substitutions.append(("%glibc_libc", shlex.quote(libc)))
 flags = " -O2 -g -mllvm -ptsan-abort-on-error -I" + shlex.quote(
     os.path.join(config.test_source_root, "..", "Inputs")
 )

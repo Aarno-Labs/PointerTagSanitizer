@@ -74,6 +74,12 @@ function(ptsan_add_glibc mode)
   set(binary "${root}/build")
   set(install "${root}/libc/lib")
   set(configparms "")
+  # Static PTSan startup runs before __libc_start_main applies glibc's IFUNC
+  # relocations. Shared glibc's loader resolves them before checked startup.
+  set(multiarch FALSE)
+  if(mode STREQUAL "plain" OR shared)
+    set(multiarch TRUE)
+  endif()
   set(build_targets lib)
   set(build_libs COMMAND ${ptsan_glibc_make} -C <BINARY_DIR>
     -j${PTSAN_LIBC_BUILD_JOBS} --output-sync=target math/others)
@@ -115,6 +121,7 @@ function(ptsan_add_glibc mode)
       -DPTSAN_CLANG=${ptsan_clang} -DPTSAN_MAKE=${PTSAN_MAKE}
       -DPTSAN_BUILD_CC=${PTSAN_GLIBC_BUILD_CC} -DPTSAN_BISON=${BISON_EXECUTABLE}
       -DPTSAN_HEADERS=${ptsan_glibc_headers} -DPTSAN_CONFIGPARMS=${configparms}
+      -DPTSAN_MULTIARCH=${multiarch}
       -P "${ptsan_glibc_scripts}/LLVMPTSanConfigureGlibc.cmake"
     BUILD_COMMAND ${ptsan_glibc_make} -C <BINARY_DIR>
       -j${PTSAN_LIBC_BUILD_JOBS} --output-sync=target ${build_targets}
