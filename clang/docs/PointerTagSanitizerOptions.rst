@@ -17,16 +17,16 @@ archive. For the complete driver syntax, see :doc:`ClangCommandLineReference`.
 
 ``-fsanitize=ptsan``
    Instrument the program. Use at least ``-O1``. The default is non-strict
-   checking with 16-bit IDs.
+   checking with 16-bit IDs and the instrumented libc for the target triple.
+``-fsanitize-ptsan-use-full-wrappers``
+   Link against the uninstrumented system glibc and check supported libc calls
+   through interceptors. Requires non-strict mode and a dynamic glibc link.
 ``-fsanitize-ptsan-32-bit-ids``, ``-fno-sanitize-ptsan-32-bit-ids``
    Select the 32-bit or 16-bit ID encoding. Use libraries built for the same
    encoding.
 ``-fsanitize-ptsan-strict-mode``, ``-fno-sanitize-ptsan-strict-mode``
    Select strict or non-strict checking. Strict mode requires instrumented
    libc, rejects untagged and fallback IDs, and fails on ID exhaustion.
-``-fsanitize-ptsan-lam``, ``-fno-sanitize-ptsan-lam``
-   Select the x86-64 Linear Address Masking encoding. It requires hardware and
-   kernel support for LAM U48 and cannot be combined with 32-bit IDs.
 ``-fsanitize-ptsan-runtime-validate``, ``-fno-sanitize-ptsan-runtime-validate``
    Enable or disable internal consistency checks. Validation defaults to off
    and requires the matching validation runtime archive.
@@ -39,8 +39,8 @@ Pass each option through Clang with its own ``-mllvm``, for example
 option directly alongside ``-passes=ptsan``. Run ``opt --help-hidden`` from
 the same build to list its registered options.
 
-The driver forwards its four mode selections as ``-ptsan-32-bit-ids``,
-``-ptsan-strict-mode``, ``-ptsan-lam``, and ``-ptsan-runtime-validate``.
+The driver forwards its four mode selections as ``-ptsan-use-full-wrappers``,
+``-ptsan-32-bit-ids``, ``-ptsan-strict-mode``, and ``-ptsan-runtime-validate``.
 Use the driver spellings when selecting a runtime. PTSan emits runtime policy
 as constants in the compiled program. Use consistent settings across
 application objects for program-wide choices such as ID allocation and error
@@ -50,13 +50,17 @@ Pointer encoding and compatibility
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 ``-ptsan-lam``
-   Enable x86-64 LAM U48 for ID16. Compile with this option and link with the
-   matching LAM runtime.
+   Enable x86-64 LAM U48 for ID16. This requires hardware and kernel support
+   for LAM U48. Compile with this option and link with the ordinary ID16 runtime.
+``-ptsan-sign-extend-id16``
+   Sign-extend the low 48 address bits during ID16 decoding on x86-64.
+   This preserves negative pointer sentinels and requires real addresses below
+   2^47. The instrumented-glibc ID16 configurations enable it.
 ``-ptsan-support-indicator-bit``, ``-ptsan-may-decode-raw``
    In strict ID32, the first option reserves the high ID bit for the
    application. The second requires the first and emits mixed raw/tagged
    decoding in the translation unit being compiled. Apply it to files that
-   need those conversions and use matching instrumented dependencies.
+   need those conversions. Both modes use the same strict ID32 libc libraries.
 ``-ptsan-32-bit-ids-origin-quantum=N``
    Preserve address bits within an N-byte ID32 origin quantum. The default is
    4096. N must be a power of two up to 2 GiB.
@@ -165,13 +169,17 @@ Pass these settings as ``-Dname=value`` when configuring the LLVM build.
    Enable the libc and C++ dependency targets and select where they build.
    The PTSan CMake cache enables them. The default directory is ``ptsan``
    inside the LLVM build directory.
-``PTSAN_MUSL_SOURCE_DIR``
-   Supply a local musl source tree to build strict and non-strict instrumented
-   musl dependencies. Without it, the dependency target builds only the C++
-   libraries used with the host glibc runtime.
-``PTSAN_LINUX_INCLUDE_DIRS``, ``PTSAN_MUSL_BUILD_JOBS``
+``PTSAN_MUSL_SOURCE_DIR``, ``PTSAN_GLIBC_SOURCE_DIR``
+   Supply a local source tree for each instrumented libc to build. The glibc
+   build uses glibc 2.43 on native Linux x86-64.
+``PTSAN_GLIBC_MODES``
+   Select a semicolon-separated list. The defaults are ``strict``,
+   ``id32-strict``, ``id32-nonstrict``, ``id32-strict-shared``, and
+   ``id32-nonstrict-shared``. Static ID16 ``nonstrict`` is also available.
+   Selecting a shared mode also builds its matching static prerequisites.
+``PTSAN_LINUX_INCLUDE_DIRS``, ``PTSAN_LIBC_BUILD_JOBS``
    Override the detected Linux UAPI include directories or the parallel job
-   count for each musl Make invocation.
+   count for each libc Make invocation.
 ``PTSAN_ID32_STACK_TEMPORAL_SAFETY``
    Set stack temporal safety for ID32 dependencies and generated
    configurations. The default is 1. Set it to 0 to disable the stronger stack
@@ -179,18 +187,36 @@ Pass these settings as ``-Dname=value`` when configuring the LLVM build.
 ``PTSAN_BUILD_BASELINE_DEPENDENCIES``, ``PTSAN_BUILD_LAM_DEPENDENCIES``
    Add uninstrumented musl/C++ dependencies for baseline comparisons, or add
    x86-64 LAM dependency stacks. Both default to off.
+``PTSAN_GLIBC_UPSTREAM_TESTS``, ``PTSAN_GLIBC_UPSTREAM_MODE``
+   Select upstream glibc tests as a semicolon-separated list of
+   ``subdir/test`` names. The comparison target uses the selected static mode
+   (default ``id32-strict``).
 
 The default ``ptsan-dependencies`` target builds the configured dependency
 families and their C++ libraries. ``ptsan-musl`` and ``ptsan-musl-cxx`` build
-the configured musl families without or with their C++ libraries. The
+the configured musl families without or with their C++ libraries.
+For glibc, ``ptsan-glibc-<mode>`` builds C support and
+``ptsan-glibc-<mode>-cxx`` adds the C++ libraries. The
 ``install-ptsan-dependencies`` target installs generated Clang configurations
 beside Clang and dependencies under ``lib/ptsan``.
 
 Runtime validation
 ------------------
 
-Use ``-fsanitize-ptsan-runtime-validate`` at both compile and link time. The
-ordinary ``ptsan`` runtime target builds validation archives for each supported
-encoding. The generated application configurations select non-validation
-runtimes by default, so pass the validation driver option after ``--config``
-when invoking Clang.
+Build ``ptsan-validate`` to create validation archives for all configured
+families, or select ``ptsan-runtime-validate``, ``ptsan-musl-validate``, or
+``ptsan-glibc-validate`` for one family. Use ``-fsanitize-ptsan-runtime-validate``
+after ``--config`` when compiling and linking. Applications using a generated
+instrumented-glibc CMake toolchain can set ``PTSAN_RUNTIME_VALIDATE=ON``.
+
+Linking with instrumented glibc
+-------------------------------
+
+Use the same Clang configuration for compilation and linking, including
+when linking separately compiled objects. Use the mode's ``-c.cfg`` with
+``clang`` for C and its ``.cfg`` with ``clang++`` for C++. CMake applications
+can select the matching ``.cmake`` file with ``CMAKE_TOOLCHAIN_FILE``.
+
+Install Clang and its resource headers alongside the dependencies. Link
+shared-glibc executables after choosing the final installation path because
+the ELF interpreter path is absolute.
