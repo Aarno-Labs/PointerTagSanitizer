@@ -114,3 +114,19 @@ int fs_load_pointer(fs_pointer *slot) { return **slot; }
 // BOUNDS-LABEL: define {{.*}}@fs_load_pointer(
 // BOUNDS: @ptsan_bounds
 // BOUNDS: @ptsan_complain
+
+// RUN: %clang_ptsan_plain -O2 -fopenmp -S -emit-llvm %s -o - | FileCheck %s --check-prefix=OMP
+// RUN: %clang_ptsan_id32_plain -O2 -fopenmp -S -emit-llvm %s -o - | FileCheck %s --check-prefix=OMP
+#ifdef _OPENMP
+// OpenMP computes the dependence extent from two FS offsets with ptrtoaddr.
+// The volatile base is read for each endpoint, so the subtraction survives.
+extern void use_length(int);
+void fs_depend(fs_int *volatile *base, int start, int length) {
+#pragma omp task depend(in : (*base)[start:length])
+  use_length(length);
+}
+// OMP-LABEL: define {{.*}}@fs_depend(
+// OMP: [[END:%.*]] = ptrtoaddr ptr addrspace(257) {{.*}} to i64
+// OMP: [[BEGIN:%.*]] = ptrtoaddr ptr addrspace(257) {{.*}} to i64
+// OMP: sub {{(nuw )?}}i64 [[END]], [[BEGIN]]
+#endif

@@ -75,8 +75,8 @@
 namespace llvm::ptsan {
 
 bool isX86SegmentRelativePointer(const Value *V, const Module &M) {
-  if (const auto *PTI = dyn_cast<PtrToIntOperator>(V)) {
-    V = PTI->getPointerOperand();
+  if (isa<PtrToIntOperator, PtrToAddrOperator>(V)) {
+    V = cast<Operator>(V)->getOperand(0);
   }
   const auto *Ty = dyn_cast<PointerType>(V->getType()->getScalarType());
   return Ty && (Ty->getAddressSpace() == 256 || Ty->getAddressSpace() == 257) &&
