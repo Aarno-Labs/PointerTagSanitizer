@@ -1,3 +1,4 @@
+// REQUIRES: glibc-instrumented
 // RUN: %glibc_cc -fno-builtin -O2 %s -o %t
 // RUN: %run %t
 //
