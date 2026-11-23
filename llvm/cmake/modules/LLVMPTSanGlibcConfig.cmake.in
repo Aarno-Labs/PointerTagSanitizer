@@ -8,6 +8,8 @@ ifeq (@strict@,TRUE)
 ptsan-flags += -DPTSAN_GLIBC_STRICT
 endif
 ptsan-suffix = .o
+# The allocator overlay keeps malloc's private stack and arena pointers native,
+# including the clock buffer used to initialize the tcache key.
 ptsan-native = abi-note.o init.o static-reloc.o libc-start.o libc-tls.o \
   dl-tls_init_tp.o dl-tls.o dl-tunables.o dl-sysdep.o dl-early_allocate.o \
   dl-minimal-malloc.o malloc.o brk.o sbrk.o mmap.o mmap64.o munmap.o mremap.o \
