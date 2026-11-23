@@ -35,22 +35,32 @@ define ptr @strings(ptr %a, ptr %b) {
 declare hidden i64 @__mpn_lshift(ptr, ptr, i64, i32)
 declare hidden i32 @__GI___wmemcmp(ptr, ptr, i64)
 declare hidden i64 @__wcslen(ptr)
+declare hidden i64 @__wcsnlen(ptr, i64)
+declare hidden i64 @__GI_wcsnlen(ptr, i64)
 define i64 @private_assembly(ptr %a, ptr %b, i64 %n) {
   %shift = call i64 @__mpn_lshift(ptr %a, ptr %b, i64 %n, i32 1)
   %cmp = call i32 @__GI___wmemcmp(ptr %a, ptr %b, i64 %n)
   %len = call i64 @__wcslen(ptr %a)
+  %nlen = call i64 @__wcsnlen(ptr %a, i64 %n)
+  %hidden_nlen = call i64 @__GI_wcsnlen(ptr %a, i64 %n)
   %extended = zext i32 %cmp to i64
   %result = add i64 %shift, %extended
-  ret i64 %result
+  %result2 = add i64 %result, %nlen
+  %result3 = add i64 %result2, %hidden_nlen
+  ret i64 %result3
 }
 ; PRIVATE-LABEL: define i64 @private_assembly(
 ; PRIVATE: call i64 @__mpn_lshift(
 ; PRIVATE: call i32 @__GI___wmemcmp(
 ; PRIVATE: call i64 @__wcslen(
+; PRIVATE: call i64 @__wcsnlen(
+; PRIVATE: call i64 @__GI_wcsnlen(
 ; CHECK-LABEL: define i64 @private_assembly(
 ; CHECK: %shift = call i64 @__wrap___mpn_lshift(ptr %a, ptr %b, i64 %n, i32 1)
 ; CHECK-NEXT: %cmp = call i32 @__wrap___wmemcmp(ptr %a, ptr %b, i64 %n)
 ; CHECK-NEXT: %len = call i64 @__wrap___wcslen(ptr %a)
+; CHECK-NEXT: %nlen = call i64 @__wrap___wcsnlen(ptr %a, i64 %n)
+; CHECK-NEXT: %hidden_nlen = call i64 @__wrap_wcsnlen(ptr %a, i64 %n)
 
 ; glibc's installed string.h declares __mempcpy for application use.
 declare ptr @__mempcpy(ptr, ptr, i64)

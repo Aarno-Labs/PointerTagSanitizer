@@ -1405,6 +1405,12 @@ __wrap_wcslen(const wchar_t *source) {
   return findWideCharacter(source, L'\0');
 }
 
+extern "C" SANITIZER_INTERFACE_ATTRIBUTE uptr
+__wrap_wcsnlen(const wchar_t *source, uptr size) {
+  return find_matching_element(
+      source, size, [](wchar_t value) { return value == L'\0'; });
+}
+
 extern "C" SANITIZER_INTERFACE_ATTRIBUTE wchar_t *
 __wrap_wcschr(const wchar_t *source, wchar_t character) {
   const uptr offset = findWideCharacter(source, character);
@@ -1522,6 +1528,7 @@ STRING_ALIAS(__rawmemchr, rawmemchr)
 STRING_ALIAS(index, strchr)
 STRING_ALIAS(rindex, strrchr)
 STRING_ALIAS(__wcslen, wcslen)
+STRING_ALIAS(__wcsnlen, wcsnlen)
 STRING_ALIAS(__wcschr, wcschr)
 STRING_ALIAS(__wmemchr, wmemchr)
 STRING_ALIAS(__wcscmp, wcscmp)

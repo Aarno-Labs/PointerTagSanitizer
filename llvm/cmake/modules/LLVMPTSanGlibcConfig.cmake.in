@@ -45,8 +45,6 @@ CFLAGS-errlist-data-aux-shared.S += $(ptsan-flags)
 CFLAGS-siglist-aux-shared.S += $(ptsan-flags)
 CFLAGS-unwind.c += $(if $(filter %.os,$@),-mllvm -ptsan-strip-ptrtoint-function=unwind_stop)
 CFLAGS-malloc.c += $(if $(filter %.os,$@),-I@ptsan_glibc_overlay@/allocator)
-# The checked converter must scan tagged wide input before calling gconv.
-CFLAGS-wcsrtombs.c += $(if $(filter %.os,$@),-include @ptsan_glibc_overlay@/shared/wcsrtombs.h)
 CFLAGS-libc-start.c += $(if $(filter %.os,$@),-I@ptsan_glibc_overlay@/startup)
 CFLAGS-libc_early_init.c += $(if $(filter %.os,$@),-I@ptsan_glibc_overlay@/shared)
 CFLAGS-pthread_create.c += $(if $(filter %.os,$@),-include @ptsan_glibc_overlay@/shared/threads.h)
