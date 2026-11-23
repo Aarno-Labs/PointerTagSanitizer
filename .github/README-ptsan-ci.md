@@ -15,8 +15,9 @@ The candidate sequence is:
 Later correctness groups run after an ordinary earlier failure. Performance
 requires success from all three correctness groups. A performance failure does
 not suppress later performance groups. Failures remain failures in the overall
-workflow. LAM and glibc-stack-off omit Fleetbench, which currently supports only
-software and ID32.
+workflow. In the candidate sequence, Fleetbench runs for software and ID32.
+Both manual workflows also accept the `instrumented-glibc` group to run
+Fleetbench with strict and nonstrict shared ID32 glibc.
 
 Explicit job dependencies enforce this order. Each invocation checks out the
 selected commit. A new candidate dispatch supersedes an older candidate for the
@@ -54,6 +55,8 @@ each repository.
 The existing runner prerequisites remain:
 
 - A clean musl `v1.2.6` checkout at `/home/ptsan-ci/sources/musl`.
+- For instrumented glibc, Bison 3 or newer and a clean glibc 2.43 checkout at
+  `/home/ptsan-ci/sources/glibc`.
 - The licensed SPEC installation at `/home/ptsan-ci/spec2017`, including its
   writable config/tmp directories, plus GNU Make and GNU Fortran.
 - Clang, LLD, CMake, Ninja, Python with venv support, and dependency-fetch access.
