@@ -964,8 +964,9 @@ static bool redirectLibcCalls(Module &M, InstrumentedLibc Libc) {
   if (Libc == InstrumentedLibc::Glibc) {
     // Preserve fortify checks even in strip-only code. Renaming also prevents
     // CodeGenPrepare from lowering an unknown-size _chk after instrumentation.
-    // Public string calls use the linker's wrappers. Hidden __GI_ aliases
-    // bind locally, and headers can also emit calls to double-underscore names.
+    // Static public string calls use linker wrappers; shared glibc uses
+    // dynamic interposition. Hidden __GI_ aliases bind locally, and headers
+    // can also emit calls to double-underscore names.
     for (StringRef Name :
          {"__memcpy_chk", "__memmove_chk", "__mempcpy_chk", "__memset_chk",
           "__memcmpeq", "__mempcpy", "__rawmemchr", "__stpcpy", "__stpncpy",
@@ -976,6 +977,7 @@ static bool redirectLibcCalls(Module &M, InstrumentedLibc Libc) {
           "strncat",      "__strncat",    "mempcpy",     "strnlen",
           "__strnlen",    "strchr",       "strrchr",     "memrchr",
           "__memrchr",    "rawmemchr",    "strcspn",     "strspn",
+          "strpbrk",
           "wcslen",       "__wcslen",     "wcschr",      "__wcschr",
           "wcsrchr",      "wmemchr",      "__wmemchr",   "wcscmp",
           "__wcscmp",     "wmemcmp",      "__wmemcmp",   "wmemset",

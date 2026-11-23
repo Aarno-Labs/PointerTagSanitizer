@@ -34,7 +34,7 @@ else()
     syscall __syscall_cancel_arch mmap mmap64 munmap mremap
     stpcpy __stpcpy stpncpy __stpncpy strcpy strncpy strcat strncat __strncat
     mempcpy __mempcpy strnlen __strnlen strchr index strrchr rindex
-    memrchr __memrchr rawmemchr __rawmemchr strcspn strspn
+    memrchr __memrchr rawmemchr __rawmemchr strcspn strspn strpbrk
     __memcpy_chk __memmove_chk __mempcpy_chk __memset_chk
     __mpn_lshift __mpn_rshift __mpn_mul_1 __mpn_addmul_1 __mpn_submul_1 __mpn_add_n __mpn_sub_n
     wcslen __wcslen wcschr __wcschr wcsrchr wmemchr __wmemchr
@@ -47,7 +47,6 @@ else()
       __sigjmp_save _dl_allocate_tls_init __libc_setup_tls _dl_tls_get_addr_soft)
   endif()
 endif()
-list(APPEND wraps strpbrk)
 foreach(name IN LISTS wraps)
   string(APPEND common "-Wl,--wrap=${name}\n")
 endforeach()
