@@ -24,6 +24,12 @@
   ],
   "configurations": {
     "glibc-instrumented-id32": {
+      "502.gcc_r": {
+        "category": "global-out-of-bounds",
+        "valid": "RE",
+        "child_statuses": [256, 256, 256, 0, 0],
+        "diagnostics": ["access"]
+      },
       "510.parest_r": {
         "category": "stack-out-of-bounds",
         "valid": "RE",
