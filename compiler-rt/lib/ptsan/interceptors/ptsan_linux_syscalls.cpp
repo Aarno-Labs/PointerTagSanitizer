@@ -816,10 +816,16 @@ static sptr SYSCALL_HANDLER(prctl)(const SyscallExecutor &executor,
     }
     break;
   case PR_SET_VMA:
-    if (argument2 == PR_SET_VMA_ANON_NAME) {
-      argument3 = (unsigned long)clear_id((void *)argument3);
-      argument5 = (unsigned long)checkAndStripCString((const char *)argument5,
-                                                      /*optional=*/true);
+    if (argument2 != PR_SET_VMA_ANON_NAME) {
+      Report("PTSan does not support PR_SET_VMA operation %lu\n", argument2);
+      internal__exit(1);
+    }
+    // Like madvise, this describes VM pages rather than one object's bounds.
+    argument3 = (unsigned long)clear_id((void *)argument3);
+    if (argument5) {
+      // Linux's strndup_user reads at most 80 bytes, including the terminator.
+      argument5 = (unsigned long)checkAndStripBoundedCString(
+          (const char *)argument5, 80);
     }
     break;
   case PR_SET_NAME: {
