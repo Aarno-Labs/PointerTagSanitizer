@@ -355,7 +355,7 @@ repetition can accelerate ID exhaustion.
 - ID16 retains only the low 48 native address bits. Mappings at or above
   `2^48`, including LA57/high fixed mappings, cannot be represented faithfully.
 - Opt-in `-ptsan-sign-extend-id16` narrows the supported real-address range to
-  below `2^47`; see [signed-48 decoding](https://github.com/Aarno-Labs/PointerTagSanitizer/blob/main/drift-docs/how_we_get_ptr_cmp_to_minus_one.md).
+  below `2^47`. See the [option reference](PointerTagSanitizerOptions.rst).
 - Stripping an opaque all-ones pointer sentinel produces the low-48 address
   mask and can alias a different value:
   [`strip_opaque_all_ones_false_positive.c`](https://github.com/Aarno-Labs/PointerTagSanitizer/blob/main/compiler-rt/test/ptsan/strip_opaque_all_ones_false_positive.c).
@@ -391,8 +391,9 @@ Additional ID32 limitations are:
   can still work.
 - The per-thread runtime stack-ID log has a finite configurable capacity which
   is less than the total number of IDs (2^20 vs 2^32) and aborts if exceeded.
-- Negative pointer-valued sentinels can alias after decoding:
-  [`id32_negative_pointer_sentinel.c`](https://github.com/Aarno-Labs/PointerTagSanitizer/blob/main/compiler-rt/test/ptsan/id32_negative_pointer_sentinel.c).
+- Full-width ID32 preserves sign-extended negative 32-bit sentinels. Their
+  reserved ID has zero span. Other integer bit patterns used as pointer
+  identities can still alias. See [`id32_negative_pointer_sentinel.c`](https://github.com/Aarno-Labs/PointerTagSanitizer/blob/main/compiler-rt/test/ptsan/id32_negative_pointer_sentinel.c).
 
 ## Pathological Overhead Cases
 
