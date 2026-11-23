@@ -1164,6 +1164,15 @@ __wrap_strspn(const char *source, const char *accept) {
   return wrapStringSpan(source, accept, false);
 }
 
+extern "C" SANITIZER_INTERFACE_ATTRIBUTE char *
+__wrap_strpbrk(const char *source, const char *accept) {
+  const uptr offset = wrapStringSpan(source, accept, true);
+  const uptr address = get_addr(source) + offset;
+  if (*(const char *)address == '\0')
+    return nullptr;
+  return set_id((char *)address, get_id(source));
+}
+
 extern "C" SANITIZER_INTERFACE_ATTRIBUTE uptr __wrap_strnlen(const char *source,
                                                              uptr size) {
   return find_bounded_character(source, '\0', size);
