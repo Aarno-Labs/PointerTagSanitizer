@@ -53,5 +53,5 @@ config.substitutions.append(
         + shlex.quote(os.path.join(os.path.dirname(prefix), "ptsan-glibc-plain.cfg")),
     )
 )
-if config.host_os != "Linux" or config.host_arch != "x86_64":
+if config.target_os != "Linux" or config.host_arch != "x86_64":
     config.unsupported = True
