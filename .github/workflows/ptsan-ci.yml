@@ -88,6 +88,7 @@ jobs:
           fi
 
       - name: Clear previous CI build
+        id: prepare_build
         run: |
           set -euo pipefail
           test "$(id -un)" = ptsan-ci
@@ -100,6 +101,16 @@ jobs:
           esac
           rm -rf -- "$BUILD_DIR"
           mkdir -p "$BUILD_DIR"
+          echo "directory=$BUILD_DIR" >> "$GITHUB_OUTPUT"
+
+      - name: Check for 80 GiB of free build space
+        run: |
+          available=$(df -B1 --output=avail "$BUILD_DIR" | tail -1)
+          df -h "$BUILD_DIR"
+          if (( available < 80 * 1024**3 )); then
+            echo "::error::Only $((available / 1024**3)) GiB available on the build filesystem. This job requires 80 GiB free at startup."
+            exit 1
+          fi
 
       - name: Check out source
         uses: actions/checkout@v7.0.1
@@ -332,7 +343,9 @@ jobs:
         id: multisource_build
         if: ${{ !cancelled() && (inputs.suite == 'all' || inputs.suite == 'multisource') && steps.multisource_source.outcome == 'success' }}
         timeout-minutes: 90
-        run: python .github/scripts/ptsan-multisource.py build --modes "$CI_GROUP"
+        run: |
+          df -h "$BUILD_DIR"
+          python .github/scripts/ptsan-multisource.py build --modes "$CI_GROUP"
 
       - name: Validate MultiSource with system glibc
         if: ${{ !cancelled() && matrix.group != 'instrumented-glibc' && (inputs.suite == 'all' || inputs.suite == 'multisource') && (steps.multisource_build.outcome == 'success' || steps.multisource_build.outcome == 'failure') }}
@@ -353,7 +366,9 @@ jobs:
         id: spec_build
         if: ${{ !cancelled() && (inputs.suite == 'all' || inputs.suite == 'spec') && steps.build.outcome == 'success' }}
         timeout-minutes: 180
-        run: python .github/scripts/ptsan-spec.py build --modes "$CI_GROUP"
+        run: |
+          df -h "$BUILD_DIR"
+          python .github/scripts/ptsan-spec.py build --modes "$CI_GROUP"
 
       - name: Validate SPEC test inputs with system glibc
         if: ${{ !cancelled() && matrix.group != 'instrumented-glibc' && (inputs.suite == 'all' || inputs.suite == 'spec') && (steps.spec_build.outcome == 'success' || steps.spec_build.outcome == 'failure') }}
@@ -379,7 +394,9 @@ jobs:
         id: fleetbench_build
         if: ${{ !cancelled() && (inputs.suite == 'all' || inputs.suite == 'fleetbench') && steps.build.outcome == 'success' && steps.fleetbench_source.outcome == 'success' }}
         timeout-minutes: 240
-        run: python .github/scripts/ptsan_fleetbench.py build --group "$CI_GROUP"
+        run: |
+          df -h "$BUILD_DIR"
+          python .github/scripts/ptsan_fleetbench.py build --group "$CI_GROUP"
 
       - name: Validate Fleetbench
         if: ${{ !cancelled() && (inputs.suite == 'all' || inputs.suite == 'fleetbench') && (steps.fleetbench_build.outcome == 'success' || steps.fleetbench_build.outcome == 'failure') }}
@@ -401,3 +418,13 @@ jobs:
           name: ptsan-ci-${{ matrix.group }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ env.BUILD_DIR }}/ci-results/
           retention-days: 14
+
+      - name: Remove successful build after artifact upload
+        if: ${{ success() }}
+        env:
+          VALIDATED_BUILD_DIR: ${{ steps.prepare_build.outputs.directory }}
+        run: |
+          set -eu
+          test -n "$VALIDATED_BUILD_DIR"
+          test "$BUILD_DIR" = "$VALIDATED_BUILD_DIR"
+          rm -rf --one-file-system -- "$VALIDATED_BUILD_DIR"

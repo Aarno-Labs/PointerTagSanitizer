@@ -76,6 +76,7 @@ jobs:
 
     steps:
       - name: Validate inputs and clear previous performance build
+        id: prepare_build
         run: |
           set -euo pipefail
           test "$(id -un)" = ptsan-ci
@@ -97,6 +98,16 @@ jobs:
           PY
           rm -rf -- "$BUILD_DIR"
           mkdir -p "$BUILD_DIR"
+          echo "directory=$BUILD_DIR" >> "$GITHUB_OUTPUT"
+
+      - name: Check for 80 GiB of free build space
+        run: |
+          available=$(df -B1 --output=avail "$BUILD_DIR" | tail -1)
+          df -h "$BUILD_DIR"
+          if (( available < 80 * 1024**3 )); then
+            echo "::error::Only $((available / 1024**3)) GiB available on the build filesystem. This job requires 80 GiB free at startup."
+            exit 1
+          fi
 
       - name: Check out source
         uses: actions/checkout@v7.0.1
@@ -277,6 +288,7 @@ jobs:
       - name: Measure MultiSource train
         if: ${{ !cancelled() && (inputs.suite == 'all' || inputs.suite == 'multisource') && steps.benchmark_policy.outcome == 'success' }}
         run: |
+          df -h "$BUILD_DIR"
           python .github/scripts/ptsan-performance.py run --suite multisource --group "$PERF_GROUP" \
             --cpu "$PERF_CPU" --repetitions "$PERF_REPETITIONS"
 
@@ -284,12 +296,14 @@ jobs:
         # Still run SPEC after an ordinary MultiSource failure; never overlap them.
         if: ${{ !cancelled() && (inputs.suite == 'all' || inputs.suite == 'spec') && steps.benchmark_policy.outcome == 'success' }}
         run: |
+          df -h "$BUILD_DIR"
           python .github/scripts/ptsan-performance.py run --suite spec --group "$PERF_GROUP" \
             --cpu "$PERF_CPU" --repetitions "$PERF_REPETITIONS"
 
       - name: Measure Fleetbench
         if: ${{ !cancelled() && (inputs.suite == 'all' || inputs.suite == 'fleetbench') && (matrix.group == 'software' || matrix.group == 'id32' || matrix.group == 'instrumented-glibc') && steps.benchmark_policy.outcome == 'success' }}
         run: |
+          df -h "$BUILD_DIR"
           python .github/scripts/ptsan-performance.py run --suite fleetbench --group "$PERF_GROUP" \
             --cpu "$PERF_CPU" --repetitions "$PERF_REPETITIONS"
 
@@ -357,3 +371,13 @@ jobs:
           # SPEC inputs, binaries, and complete workload outputs remain local.
           path: ${{ steps.package.outputs.full }}/
           retention-days: 30
+
+      - name: Remove successful build after artifact upload
+        if: ${{ success() }}
+        env:
+          VALIDATED_BUILD_DIR: ${{ steps.prepare_build.outputs.directory }}
+        run: |
+          set -eu
+          test -n "$VALIDATED_BUILD_DIR"
+          test "$BUILD_DIR" = "$VALIDATED_BUILD_DIR"
+          rm -rf --one-file-system -- "$VALIDATED_BUILD_DIR"
