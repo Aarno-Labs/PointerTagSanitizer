@@ -230,6 +230,39 @@
 #ifndef SO_PEERPIDFD
 #define SO_PEERPIDFD 77
 #endif
+
+// These socket options are not exposed by every supported libc. Their values
+// have been stable since Linux 4.18 or earlier.
+#ifndef IPT_SO_SET_REPLACE
+#define IPT_SO_SET_REPLACE 64
+#endif
+#ifndef IP6T_SO_SET_REPLACE
+#define IP6T_SO_SET_REPLACE 64
+#endif
+#ifndef ARPT_SO_SET_REPLACE
+#define ARPT_SO_SET_REPLACE 96
+#endif
+#ifndef EBT_SO_SET_ENTRIES
+#define EBT_SO_SET_ENTRIES 128
+#endif
+#ifndef EBT_SO_SET_COUNTERS
+#define EBT_SO_SET_COUNTERS 129
+#endif
+#ifndef SOL_RDS
+#define SOL_RDS 276
+#endif
+#ifndef RDS_GET_MR
+#define RDS_GET_MR 2
+#endif
+#ifndef RDS_GET_MR_FOR_DEST
+#define RDS_GET_MR_FOR_DEST 7
+#endif
+#ifndef SOL_XDP
+#define SOL_XDP 283
+#endif
+#ifndef XDP_UMEM_REG
+#define XDP_UMEM_REG 4
+#endif
 #ifndef IP_LOCAL_PORT_RANGE
 #define IP_LOCAL_PORT_RANGE 51
 #endif
@@ -2582,29 +2615,41 @@ static sptr SYSCALL_HANDLER(setsockopt)(const SyscallExecutor &executor,
                                         int level, int option,
                                         const void *value,
                                         socklen_t value_size) {
-  switch (level) {
-  case SOL_SOCKET:
-    switch (option) {
-    case SO_ATTACH_FILTER:
-    case SO_ATTACH_REUSEPORT_CBPF: {
-      if (value_size != sizeof(struct sock_fprog)) {
-        break;
-      }
-      if (!value) {
-        return executor(SYS_setsockopt, (sptr)socket_fd, (sptr)level,
-                        (sptr)option, (sptr)value, (sptr)value_size, 0);
-      }
-
-      struct sock_fprog shadow =
-          prepareSocketFilterProgram((const struct sock_fprog *)value);
-      return executor(SYS_setsockopt, (sptr)socket_fd, (sptr)level,
-                      (sptr)option, (sptr)&shadow, (sptr)value_size, 0);
-    }
-    }
-    break;
+  // Unknown options use the flat default below. These audited pointer-bearing
+  // layouts cannot be translated safely without typed handling.
+  const bool has_unsupported_pointer_layout =
+      (level == SOL_IP &&
+       (option == IPT_SO_SET_REPLACE || option == ARPT_SO_SET_REPLACE ||
+        option == EBT_SO_SET_ENTRIES || option == EBT_SO_SET_COUNTERS)) ||
+      (level == IPPROTO_IPV6 && option == IP6T_SO_SET_REPLACE) ||
+      (level == SOL_RDS &&
+       (option == RDS_GET_MR || option == RDS_GET_MR_FOR_DEST)) ||
+      (level == SOL_XDP && option == XDP_UMEM_REG);
+  if (has_unsupported_pointer_layout) {
+    Report("PTSan does not support socket option level %d, option %d because "
+           "its layout contains nested or retained pointers\n",
+           level, option);
+    internal__exit(1);
   }
 
-  requireSupportedFlatSocketOption(level, option);
+  const bool is_socket_filter =
+      (level == SOL_SOCKET &&
+       (option == SO_ATTACH_FILTER || option == SO_ATTACH_REUSEPORT_CBPF)) ||
+      (level == SOL_PACKET && option == PACKET_FANOUT_DATA);
+  if (is_socket_filter && value_size == sizeof(struct sock_fprog)) {
+    if (!value) {
+      return executor(SYS_setsockopt, (sptr)socket_fd, (sptr)level,
+                      (sptr)option, (sptr)value, (sptr)value_size, 0);
+    }
+
+    struct sock_fprog shadow =
+        prepareSocketFilterProgram((const struct sock_fprog *)value);
+    return executor(SYS_setsockopt, (sptr)socket_fd, (sptr)level, (sptr)option,
+                    (sptr)&shadow, (sptr)value_size, 0);
+  }
+
+  // Linux defines optval as an optlen-byte buffer. Treat that outer buffer as
+  // flat unless an option above needs typed handling for nested pointers.
   value = checkAndStrip(value, value_size);
   const sptr result = executor(SYS_setsockopt, (sptr)socket_fd, (sptr)level,
                                (sptr)option, (sptr)value, (sptr)value_size, 0);

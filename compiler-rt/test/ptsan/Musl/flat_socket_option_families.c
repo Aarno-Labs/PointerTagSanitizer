@@ -1,10 +1,10 @@
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
-// Exercise the broad Linux socket-option allowlist without depending on
-// privileges, optional protocols, or particular network devices. An invalid
-// descriptor makes the kernel return EBADF after PTSan validates and strips
-// each flat option buffer.
+// Exercise a broad set of Linux socket options supported in both directions
+// without depending on privileges, optional protocols, or particular network
+// devices. An invalid descriptor makes the kernel return EBADF after PTSan
+// validates and strips each flat option buffer.
 //
 // RUN: %ptsan_musl_strict -Wall -Wextra -Werror %s -o %t
 // RUN: %run %t
@@ -45,7 +45,8 @@ static int check_option(int level, int option) {
 
 int main(void) {
   // SO_ATTACH_FILTER (26) and SO_ATTACH_REUSEPORT_CBPF (51) contain nested
-  // pointers and have their own regression. Undefined gaps stay fail-closed.
+  // pointers and have their own regression. Default-flat setsockopt coverage
+  // is separate; this table also has to satisfy getsockopt's closed policy.
   static const unsigned char socket_options[] = {
       1,  2,  3,  4,  5,  6,  7,  8,  9,  10, 11, 12, 13, 14, 15,
       16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 27, 28, 29, 30, 31,
@@ -53,13 +54,14 @@ int main(void) {
       47, 48, 49, 50, 52, 53, 55, 56, 57, 59, 60, 61, 62, 63, 64,
       65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77,
   };
-  // IP_PKTOPTIONS (9) can expose a pointer-bearing msghdr and is excluded.
+  // IP_PKTOPTIONS (9) is an outer control-message buffer, not a userspace
+  // msghdr. It remains excluded while getsockopt policy is reviewed separately.
   static const unsigned char ip_options[] = {
       1,  2,  3,  4,  5,  6,  7,  8,  10, 11, 12, 13, 14, 15, 16, 17,
       18, 19, 20, 21, 22, 23, 24, 25, 26, 32, 33, 34, 35, 36, 37, 38,
       39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52,
   };
-  // IPV6_2292PKTOPTIONS (6) likewise uses a pointer-bearing msghdr.
+  // IPV6_2292PKTOPTIONS (6) is excluded for the same getsockopt-policy reason.
   static const unsigned char ipv6_options[] = {
       1,  2,  3,  4,  5,  7,  8,  9,  10, 11, 16, 17, 18, 19, 20, 21,
       22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 42,

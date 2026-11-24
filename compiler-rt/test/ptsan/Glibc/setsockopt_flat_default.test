@@ -1,0 +1,5 @@
+# REQUIRES: glibc-static
+# RUN: %glibc_cc %S/../setsockopt_flat_default.c -o %t
+# RUN: %run %t good
+# RUN: not %run %t bad-libc 2>&1 | FileCheck %S/../setsockopt_flat_default.c
+# RUN: not %run %t bad-syscall 2>&1 | FileCheck %S/../setsockopt_flat_default.c

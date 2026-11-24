@@ -43,6 +43,7 @@
 #include <sys/mman.h>
 #include <sys/shm.h>
 #include <sys/stat.h>
+#include <sys/syscall.h>
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <fcntl.h>
@@ -1581,17 +1582,19 @@ INTERCEPTOR(int, setsockopt, int sockfd, int level, int optname,
   ENSURE_PTSAN_INITED();
   InLibcGuard _ig;
 
-  int res = REAL(setsockopt)(
-    sockfd,
-    level,
-    optname,
-    clear_id(optval),
-    optlen
-  );
-
-  return res;
+  const int saved_errno = errno;
+  LibcSyscallExecutor executor;
+  const sptr result =
+      dispatchSyscall(executor, SYS_setsockopt, (sptr)sockfd, (sptr)level,
+                      (sptr)optname, (sptr)optval, (sptr)optlen, 0);
+  int error;
+  if (internal_iserror((uptr)result, &error)) {
+    errno = error;
+    return -1;
+  }
+  errno = saved_errno;
+  return (int)result;
 }
-
 
 INTERCEPTOR(int, timer_settime, timer_t timerid, int flags,
             const struct itimerspec *new_value, struct itimerspec *old_value) {

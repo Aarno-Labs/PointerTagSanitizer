@@ -1,0 +1,6 @@
+# REQUIRES: glibc-static
+# RUN: %glibc_cc -Wno-alloc-size %S/../Musl/socket_filter.c -o %t
+# RUN: %run %t good
+# RUN: %run %t errors
+# RUN: not %run %t bad-filter 2>&1 | FileCheck %S/../Musl/socket_filter.c
+# RUN: not %run %t bad-fanout-filter 2>&1 | FileCheck %S/../Musl/socket_filter.c
