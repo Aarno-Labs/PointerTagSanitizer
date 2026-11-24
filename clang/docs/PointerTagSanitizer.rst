@@ -18,6 +18,14 @@ PointerTagSanitizer (PTSan) checks memory accesses using object identifiers
 stored in pointers. Compile and link with ``-fsanitize=ptsan``. PTSan expects
 mem2reg, so applications should be compiled with optimization (at least ``-O1``).
 
+PTSan uses a program-wide tagged-pointer ABI. Every application module
+and in-process dependency must be compiled with PTSan using compatible PTSan
+ABI options. Arbitrary prebuilt native libraries are not supported.
+
+Only explicitly documented native boundaries may remain uninstrumented. These
+include host glibc in non-strict mode, where PTSan provides dedicated
+interceptors.
+
 PTSan supports non-strict mode with host glibc, and strict or non-strict mode
 with instrumented musl or instrumented glibc. Strict mode rejects
 untagged pointers and fallback identifiers, and fails on ID exhaustion.
@@ -56,7 +64,8 @@ Using PTSan with glibc
 
 This configuration uses the system glibc and supports non-strict mode.
 PTSan wraps calls into glibc; calls without wrappers can cause segmentation
-faults.
+faults. Host glibc is a specific supported exception to the whole-program
+instrumentation requirement.
 
 The following commands build Clang with PTSan support and the libraries needed
 by C++ applications. The C++ libraries handle tagged pointers, but their own
