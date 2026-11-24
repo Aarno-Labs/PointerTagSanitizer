@@ -15,6 +15,11 @@ class ConfigurationTests(unittest.TestCase):
         self.assertIn('on:\n  workflow_dispatch:', workflow)
         self.assertNotIn('\n  push:', workflow)
         self.assertIn('ptsan-private-candidate-${{ github.ref }}', workflow)
+        self.assertIn('correctness_instrumented_glibc:', workflow)
+        self.assertIn('performance_instrumented_glibc:', workflow)
+        self.assertIn('needs: correctness_lam', workflow)
+        self.assertIn("needs.correctness_instrumented_glibc.result == 'success'", workflow)
+        self.assertIn('performance_glibc_stack_off]', workflow)
 
     def test_workflows_build_all_default_targets(self):
         for workflow, step, targets in (
@@ -46,10 +51,11 @@ class ConfigurationTests(unittest.TestCase):
         workflow = (SCRIPTS.parent / 'workflows/ptsan-ci.yml').read_text()
         self.assertIn('options: [software, lam, id32, instrumented-glibc, all]', workflow)
         self.assertIn('CI_GROUP: ${{ matrix.group }}', workflow)
+        self.assertNotIn('inputs.glibc', workflow)
         self.assertIn('max-parallel: 1', workflow)
         self.assertIn('fail-fast: false', workflow)
-        self.assertIn('["software", "lam", "id32"]', workflow)
-        self.assertIn("inputs.suite == 'fleetbench' && '[\"software\", \"id32\"]'", workflow)
+        self.assertIn('["software", "lam", "id32", "instrumented-glibc"]', workflow)
+        self.assertIn("inputs.suite == 'fleetbench' && '[\"software\", \"id32\", \"instrumented-glibc\"]'", workflow)
         self.assertIn('name: ptsan-ci-${{ matrix.group }}-', workflow)
         for name in ('Require working LAM_U48',
                      'Copy pinned glibc source',
@@ -132,6 +138,10 @@ class ConfigurationTests(unittest.TestCase):
         for name in ('ptsan-ci.yml', 'ptsan-performance.yml'):
             workflow = (SCRIPTS.parent / 'workflows' / name).read_text()
             self.assertIn('-DPTSAN_ID32_STACK_TEMPORAL_SAFETY=1', workflow)
+
+    def test_all_modes_include_instrumented_glibc(self):
+        self.assertEqual(selected_modes('all'), MODES)
+        self.assertEqual(selected_modes('all')[-2:], selected_modes('instrumented-glibc'))
 
     def test_id32_modes_use_matching_configs(self):
         self.assertEqual(selected_modes('id32'), ID32_MODES)

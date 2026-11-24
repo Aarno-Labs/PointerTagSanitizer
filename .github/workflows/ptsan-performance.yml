@@ -18,7 +18,7 @@ on:
   workflow_dispatch:
     inputs:
       group:
-        description: "Select one group, or all standard groups sequentially"
+        description: "Select one group, or all supported groups sequentially"
         type: choice
         options: [software, lam, id32, glibc-stack-off, instrumented-glibc, all]
         default: software
@@ -55,7 +55,7 @@ jobs:
       fail-fast: false
       max-parallel: 1
       matrix:
-        group: ${{ fromJSON(inputs.group == 'all' && (inputs.suite == 'fleetbench' && '["id32", "software"]' || '["id32", "software", "lam", "glibc-stack-off"]') || format('["{0}"]', inputs.group)) }}
+        group: ${{ fromJSON(inputs.group == 'all' && (inputs.suite == 'fleetbench' && '["id32", "software", "instrumented-glibc"]' || '["id32", "software", "lam", "glibc-stack-off", "instrumented-glibc"]') || format('["{0}"]', inputs.group)) }}
     defaults:
       run:
         shell: bash

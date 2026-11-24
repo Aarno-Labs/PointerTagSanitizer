@@ -40,15 +40,25 @@ jobs:
       group: lam
       suite: all
 
+  correctness_instrumented_glibc:
+    name: Correctness (instrumented-glibc)
+    needs: correctness_lam
+    if: ${{ !cancelled() && github.repository == 'Aarno-Labs/PointerTagSanitizer-private' }}
+    uses: ./.github/workflows/ptsan-ci.yml
+    with:
+      group: instrumented-glibc
+      suite: all
+
   performance_id32:
     name: Performance (id32)
-    needs: [correctness_id32, correctness_software, correctness_lam]
+    needs: [correctness_id32, correctness_software, correctness_lam, correctness_instrumented_glibc]
     if: >-
       ${{ !cancelled() &&
           github.repository == 'Aarno-Labs/PointerTagSanitizer-private' &&
           needs.correctness_id32.result == 'success' &&
           needs.correctness_software.result == 'success' &&
-          needs.correctness_lam.result == 'success' }}
+          needs.correctness_lam.result == 'success' &&
+          needs.correctness_instrumented_glibc.result == 'success' }}
     uses: ./.github/workflows/ptsan-performance.yml
     with:
       group: id32
@@ -57,13 +67,14 @@ jobs:
 
   performance_software:
     name: Performance (software)
-    needs: [correctness_id32, correctness_software, correctness_lam, performance_id32]
+    needs: [correctness_id32, correctness_software, correctness_lam, correctness_instrumented_glibc, performance_id32]
     if: >-
       ${{ !cancelled() &&
           github.repository == 'Aarno-Labs/PointerTagSanitizer-private' &&
           needs.correctness_id32.result == 'success' &&
           needs.correctness_software.result == 'success' &&
-          needs.correctness_lam.result == 'success' }}
+          needs.correctness_lam.result == 'success' &&
+          needs.correctness_instrumented_glibc.result == 'success' }}
     uses: ./.github/workflows/ptsan-performance.yml
     with:
       group: software
@@ -72,13 +83,14 @@ jobs:
 
   performance_lam:
     name: Performance (lam)
-    needs: [correctness_id32, correctness_software, correctness_lam, performance_software]
+    needs: [correctness_id32, correctness_software, correctness_lam, correctness_instrumented_glibc, performance_software]
     if: >-
       ${{ !cancelled() &&
           github.repository == 'Aarno-Labs/PointerTagSanitizer-private' &&
           needs.correctness_id32.result == 'success' &&
           needs.correctness_software.result == 'success' &&
-          needs.correctness_lam.result == 'success' }}
+          needs.correctness_lam.result == 'success' &&
+          needs.correctness_instrumented_glibc.result == 'success' }}
     uses: ./.github/workflows/ptsan-performance.yml
     with:
       group: lam
@@ -87,15 +99,32 @@ jobs:
 
   performance_glibc_stack_off:
     name: Performance (glibc-stack-off)
-    needs: [correctness_id32, correctness_software, correctness_lam, performance_lam]
+    needs: [correctness_id32, correctness_software, correctness_lam, correctness_instrumented_glibc, performance_lam]
     if: >-
       ${{ !cancelled() &&
           github.repository == 'Aarno-Labs/PointerTagSanitizer-private' &&
           needs.correctness_id32.result == 'success' &&
           needs.correctness_software.result == 'success' &&
-          needs.correctness_lam.result == 'success' }}
+          needs.correctness_lam.result == 'success' &&
+          needs.correctness_instrumented_glibc.result == 'success' }}
     uses: ./.github/workflows/ptsan-performance.yml
     with:
       group: glibc-stack-off
+      suite: all
+      repetitions: 1
+
+  performance_instrumented_glibc:
+    name: Performance (instrumented-glibc)
+    needs: [correctness_id32, correctness_software, correctness_lam, correctness_instrumented_glibc, performance_glibc_stack_off]
+    if: >-
+      ${{ !cancelled() &&
+          github.repository == 'Aarno-Labs/PointerTagSanitizer-private' &&
+          needs.correctness_id32.result == 'success' &&
+          needs.correctness_software.result == 'success' &&
+          needs.correctness_lam.result == 'success' &&
+          needs.correctness_instrumented_glibc.result == 'success' }}
+    uses: ./.github/workflows/ptsan-performance.yml
+    with:
+      group: instrumented-glibc
       suite: all
       repetitions: 1

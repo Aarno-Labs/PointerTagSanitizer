@@ -24,8 +24,8 @@ class PerformanceTests(unittest.TestCase):
         self.assertIn('PERF_GROUP: ${{ matrix.group }}', workflow)
         self.assertIn('max-parallel: 1', workflow)
         self.assertIn('fail-fast: false', workflow)
-        self.assertIn('["id32", "software", "lam", "glibc-stack-off"]', workflow)
-        self.assertIn("inputs.suite == 'fleetbench' && '[\"id32\", \"software\"]'", workflow)
+        self.assertIn('["id32", "software", "lam", "glibc-stack-off", "instrumented-glibc"]', workflow)
+        self.assertIn("inputs.suite == 'fleetbench' && '[\"id32\", \"software\", \"instrumented-glibc\"]'", workflow)
         for name in ('Fetch Fleetbench and pinned Bazel', 'Measure Fleetbench'):
             section = workflow.split(f'- name: {name}', 1)[1]
             section = section.split('\n      - name:', 1)[0]

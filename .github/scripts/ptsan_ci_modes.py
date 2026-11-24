@@ -54,7 +54,7 @@ MODES = DEFAULT_MODES + EXPERIMENTAL_MODES
 
 
 def selected_modes(group):
-    return {"software": BASE_MODES, "lam": LAM_MODES, "id32": ID32_MODES, "all": DEFAULT_MODES,
+    return {"software": BASE_MODES, "lam": LAM_MODES, "id32": ID32_MODES, "all": MODES,
             "instrumented-glibc": EXPERIMENTAL_MODES}[group]
 
 

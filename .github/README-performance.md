@@ -9,16 +9,16 @@ is available for the `software`, `id32`, and `instrumented-glibc` groups.
 Select **group: instrumented-glibc** in either workflow to benchmark strict and
 non-strict shared ID32 glibc. Correctness also runs `check-ptsan-glibc`.
 The runner needs Bison 3 or newer and a clean glibc 2.43 Git checkout at
-`/home/ptsan-ci/sources/glibc`. The separate `glibc` checkbox adds the lit
-suite to other correctness groups.
+`/home/ptsan-ci/sources/glibc`.
 
 Dispatch **PTSan performance** on the branch being measured. Select `software`
 (default), `lam`, `id32`, `glibc-stack-off`, or `instrumented-glibc` to run one
-group. Select `all` to run the four standard groups sequentially, starting with
+group. Select `all` to run all five groups sequentially, starting with
 `id32`. If a group fails, the remaining groups still run. Separately select
 the suite: `all` (default), `multisource`, `spec`, or `fleetbench`.
 The `software` group excludes LAM; the paper group explicitly includes both
-encodings. Selecting `all` groups with just Fleetbench runs `software` and `id32`.
+encodings. Selecting `all` groups with just Fleetbench runs `id32`, `software`, and
+`instrumented-glibc`.
 
 | Group | Configurations |
 |---|---|

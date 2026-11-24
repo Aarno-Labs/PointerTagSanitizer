@@ -4,13 +4,9 @@ on:
   workflow_call:
     inputs:
       group:
-        description: Configuration group, or all standard groups
+        description: Configuration group, or all supported groups
         required: true
         type: string
-      glibc:
-        description: Also run instrumented glibc lit tests with other groups
-        type: boolean
-        default: false
       suite:
         description: Benchmark suite
         default: all
@@ -18,14 +14,10 @@ on:
   workflow_dispatch:
     inputs:
       group:
-        description: "Configurations: one group, or all standard groups sequentially"
+        description: "Configurations: one group, or all supported groups sequentially"
         type: choice
         options: [software, lam, id32, instrumented-glibc, all]
         default: software
-      glibc:
-        description: "Also run instrumented glibc lit tests with other groups"
-        type: boolean
-        default: false
       suite:
         description: "Benchmark suite to validate"
         type: choice
@@ -53,7 +45,7 @@ jobs:
       fail-fast: false
       max-parallel: 1
       matrix:
-        group: ${{ fromJSON(inputs.group == 'all' && (inputs.suite == 'fleetbench' && '["software", "id32"]' || '["software", "lam", "id32"]') || format('["{0}"]', inputs.group)) }}
+        group: ${{ fromJSON(inputs.group == 'all' && (inputs.suite == 'fleetbench' && '["software", "id32", "instrumented-glibc"]' || '["software", "lam", "id32", "instrumented-glibc"]') || format('["{0}"]', inputs.group)) }}
     defaults:
       run:
         shell: bash
@@ -216,7 +208,7 @@ jobs:
           } 2>&1 | tee ci-results/musl-source.log
 
       - name: Copy pinned glibc source
-        if: matrix.group == 'instrumented-glibc' || inputs.glibc
+        if: matrix.group == 'instrumented-glibc'
         run: |
           set -euo pipefail
           expected=f762ccf84f122d1354f103a151cba8bde797d521
@@ -283,7 +275,7 @@ jobs:
             2>&1 | tee ci-results/check-ptsan-musl.log
 
       - name: Run instrumented glibc regressions
-        if: ${{ !cancelled() && (matrix.group == 'instrumented-glibc' || inputs.glibc) && steps.build.outcome == 'success' }}
+        if: ${{ !cancelled() && matrix.group == 'instrumented-glibc' && steps.build.outcome == 'success' }}
         run: |
           set -euo pipefail
           export LIT_OPTS="--output=$GITHUB_WORKSPACE/ci-results/check-ptsan-glibc.json --xunit-xml-output=$GITHUB_WORKSPACE/ci-results/check-ptsan-glibc.xml"
