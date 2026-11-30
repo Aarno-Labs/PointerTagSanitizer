@@ -1,0 +1,5 @@
+# REQUIRES: glibc-static, x86_64-target-arch
+# RUN: %glibc_cc %S/../arch_prctl_unknown.c -o %t
+# RUN: %run %t good
+# RUN: not %run %t unsupported 2>&1 | \
+# RUN:   FileCheck %S/../arch_prctl_unknown.c

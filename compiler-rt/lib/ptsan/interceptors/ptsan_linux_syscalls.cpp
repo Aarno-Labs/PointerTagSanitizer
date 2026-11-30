@@ -34,41 +34,17 @@
 #ifndef ARCH_GET_XCOMP_PERM
 #define ARCH_GET_XCOMP_PERM 0x1022
 #endif
-#ifndef ARCH_REQ_XCOMP_PERM
-#define ARCH_REQ_XCOMP_PERM 0x1023
-#endif
 #ifndef ARCH_GET_XCOMP_GUEST_PERM
 #define ARCH_GET_XCOMP_GUEST_PERM 0x1024
-#endif
-#ifndef ARCH_REQ_XCOMP_GUEST_PERM
-#define ARCH_REQ_XCOMP_GUEST_PERM 0x1025
 #endif
 
 #ifndef ARCH_GET_UNTAG_MASK
 #define ARCH_GET_UNTAG_MASK 0x4001
 #endif
-#ifndef ARCH_ENABLE_TAGGED_ADDR
-#define ARCH_ENABLE_TAGGED_ADDR 0x4002
-#endif
 #ifndef ARCH_GET_MAX_TAG_BITS
 #define ARCH_GET_MAX_TAG_BITS 0x4003
 #endif
-#ifndef ARCH_FORCE_TAGGED_SVA
-#define ARCH_FORCE_TAGGED_SVA 0x4004
-#endif
 
-#ifndef ARCH_SHSTK_ENABLE
-#define ARCH_SHSTK_ENABLE 0x5001
-#endif
-#ifndef ARCH_SHSTK_DISABLE
-#define ARCH_SHSTK_DISABLE 0x5002
-#endif
-#ifndef ARCH_SHSTK_LOCK
-#define ARCH_SHSTK_LOCK 0x5003
-#endif
-#ifndef ARCH_SHSTK_UNLOCK
-#define ARCH_SHSTK_UNLOCK 0x5004
-#endif
 #ifndef ARCH_SHSTK_STATUS
 #define ARCH_SHSTK_STATUS 0x5005
 #endif
@@ -1085,6 +1061,8 @@ static sptr SYSCALL_HANDLER(remap_file_pages)(const SyscallExecutor &executor,
 // dereferences immediately or retains as part of the thread ABI.
 
 #ifdef SYS_arch_prctl
+// arch_prctl has a finite operation set; classify every supported operation so
+// an unmodeled argument layout is rejected.
 static sptr SYSCALL_HANDLER(arch_prctl)(const SyscallExecutor &executor,
                                         int operation,
                                         unsigned long argument) {
@@ -1121,7 +1099,8 @@ static sptr SYSCALL_HANDLER(arch_prctl)(const SyscallExecutor &executor,
   case ARCH_SHSTK_UNLOCK:
     break;
   default:
-    UNREACHABLE("unsupported arch_prctl operation");
+    Report("PTSan does not support arch_prctl operation %d\n", operation);
+    internal__exit(1);
   }
 
   const sptr result =
