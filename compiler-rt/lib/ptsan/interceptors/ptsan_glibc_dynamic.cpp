@@ -126,6 +126,7 @@ CHECKED(void *, memchr, (const void *p, int c, size_t n), (p, c, n))
 CHECKED(void *, memrchr, (const void *p, int c, size_t n), (p, c, n))
 CHECKED(void *, rawmemchr, (const void *p, int c), (p, c))
 CHECKED(char *, strchr, (const char *p, int c), (p, c))
+CHECKED(char *, strstr, (const char *h, const char *n), (h, n))
 CHECKED(char *, strchrnul, (const char *p, int c), (p, c))
 CHECKED(char *, index, (const char *p, int c), (p, c))
 CHECKED(char *, rindex, (const char *p, int c), (p, c))
@@ -182,12 +183,18 @@ CHECKED(int, strncasecmp_l,
   extern "C" ret __real_##name parameters { return native_##name arguments; }
 NATIVE_FUNCTIONS(NATIVE)
 #undef NATIVE
+static char *(*native_strstr)(const char *, const char *);
+extern "C" char *__real_strstr(const char *haystack, const char *needle) {
+  return copy_id(native_strstr(clear_id(haystack), clear_id(needle)), haystack);
+}
 static void initializeNativeFunctions(void *(*lookup)(const char *)) {
 #define INIT(ret, name, parameters, arguments)                                 \
   native_##name = reinterpret_cast<decltype(native_##name)>(lookup(#name));    \
   CHECK(native_##name);
   NATIVE_FUNCTIONS(INIT)
 #undef INIT
+  native_strstr = reinterpret_cast<decltype(native_strstr)>(lookup("strstr"));
+  CHECK(native_strstr);
 }
 #undef NATIVE_FUNCTIONS
 

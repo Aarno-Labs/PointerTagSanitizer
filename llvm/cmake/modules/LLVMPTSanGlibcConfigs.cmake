@@ -24,6 +24,7 @@ if(shared)
 -Wl,--dynamic-linker,\"${libroot}/ld-linux-x86-64.so.2\"
 -Wl,-rpath,\"${libroot}\"
 @\"${libroot}/exports.rsp\"
+-Wl,-u,__wrap_strstr
 ")
 else()
   string(APPEND common "-static\n")
@@ -33,7 +34,7 @@ else()
     strlen strcmp strncmp memcmp bcmp __memcmpeq memchr strchrnul __strchrnul
     syscall __syscall_cancel_arch mmap mmap64 munmap mremap
     stpcpy __stpcpy stpncpy __stpncpy strcpy strncpy strcat strncat __strncat
-    mempcpy __mempcpy strnlen __strnlen strchr index strrchr rindex
+    mempcpy __mempcpy strnlen __strnlen strchr index strrchr rindex strstr
     memrchr __memrchr rawmemchr __rawmemchr strcspn strspn strpbrk
     __memcpy_chk __memmove_chk __mempcpy_chk __memset_chk
     __mpn_lshift __mpn_rshift __mpn_mul_1 __mpn_addmul_1 __mpn_submul_1 __mpn_add_n __mpn_sub_n

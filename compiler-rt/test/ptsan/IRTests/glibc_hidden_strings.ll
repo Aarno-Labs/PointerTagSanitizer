@@ -10,6 +10,7 @@ target triple = "x86_64-unknown-linux-gnu"
 declare i64 @__GI_strlen(ptr)
 declare i32 @__GI_strncmp(ptr, ptr, i64)
 declare ptr @__GI_strrchr(ptr, i32)
+declare ptr @__GI_strstr(ptr, ptr)
 declare ptr @__GI___strchrnul(ptr, i32)
 declare ptr @__GI_memcpy(ptr, ptr, i64)
 
@@ -18,8 +19,9 @@ define ptr @strings(ptr %a, ptr %b) {
   %cmp = call i32 @__GI_strncmp(ptr %a, ptr %b, i64 %len)
   %end = call ptr @__GI_strrchr(ptr %a, i32 %cmp)
   %nul = call ptr @__GI___strchrnul(ptr %end, i32 0)
+  %match = call ptr @__GI_strstr(ptr %nul, ptr %b)
   %copy = call ptr @__GI_memcpy(ptr %b, ptr %a, i64 %len)
-  ret ptr %nul
+  ret ptr %match
 }
 ; PRIVATE-LABEL: define ptr @strings(
 ; PRIVATE: call i64 @__GI_strlen(
@@ -29,6 +31,7 @@ define ptr @strings(ptr %a, ptr %b) {
 ; CHECK-NEXT: %cmp = call i32 @__wrap_strncmp(ptr %a, ptr %b, i64 %len)
 ; CHECK-NEXT: %end = call ptr @__wrap_strrchr(ptr %a, i32 %cmp)
 ; CHECK-NEXT: %nul = call ptr @__wrap___strchrnul(ptr %end, i32 0)
+; CHECK-NEXT: %match = call ptr @__wrap_strstr(ptr %nul, ptr %b)
 ; CHECK-NEXT: %copy = call ptr @__wrap_memcpy(ptr %b, ptr %a, i64 %len)
 
 ; The private floating-point helpers have no __GI_ alias or public symbol.

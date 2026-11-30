@@ -1551,6 +1551,7 @@ void __ptsan::InitializeInterceptors() {
   INTERCEPT_FUNCTION(strcmp);
   INTERCEPT_FUNCTION(strncmp);
   INTERCEPT_FUNCTION(strchr);
+  INTERCEPT_FUNCTION(strstr);
   INTERCEPT_FUNCTION(index);
   INTERCEPT_FUNCTION(strchrnul);
   INTERCEPT_FUNCTION(memcmp);
