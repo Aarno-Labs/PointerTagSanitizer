@@ -1502,6 +1502,11 @@ INTERCEPTOR(SSIZE_T, getdelim, char **lineptr, SIZE_T *n, int delim, void *strea
 #undef SANITIZER_INTERCEPT_RECVMMSG
 #define SANITIZER_INTERCEPT_RECVMMSG 0
 
+// The libc-header interceptor routes getsockopt through the shared Linux
+// syscall handler so direct libc and raw syscall calls use the same policy.
+#undef SANITIZER_INTERCEPT_GETSOCKOPT
+#define SANITIZER_INTERCEPT_GETSOCKOPT 0
+
 #undef SANITIZER_INTERCEPT_MMAP
 #define SANITIZER_INTERCEPT_MMAP 0
 #undef SANITIZER_INTERCEPT_MMAP64

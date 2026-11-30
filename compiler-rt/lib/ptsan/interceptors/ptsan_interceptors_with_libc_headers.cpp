@@ -1577,6 +1577,25 @@ INTERCEPTOR(int, clock_nanosleep, clockid_t clock_id, int flags,
   return res;
 }
 
+INTERCEPTOR(int, getsockopt, int sockfd, int level, int optname, void *optval,
+            socklen_t *optlen) {
+  ENSURE_PTSAN_INITED();
+  InLibcGuard _ig;
+
+  const int saved_errno = errno;
+  LibcSyscallExecutor executor;
+  const sptr result =
+      dispatchSyscall(executor, SYS_getsockopt, (sptr)sockfd, (sptr)level,
+                      (sptr)optname, (sptr)optval, (sptr)optlen, 0);
+  int error;
+  if (internal_iserror((uptr)result, &error)) {
+    errno = error;
+    return -1;
+  }
+  errno = saved_errno;
+  return (int)result;
+}
+
 INTERCEPTOR(int, setsockopt, int sockfd, int level, int optname,
             const void *optval, socklen_t optlen) {
   ENSURE_PTSAN_INITED();
@@ -3920,6 +3939,7 @@ void __ptsan::InitializeLibCHeaderInterceptors() {
   INTERCEPT_FUNCTION(clock_nanosleep);
   INTERCEPT_FUNCTION(sched_setaffinity);
   INTERCEPT_FUNCTION(pthread_setaffinity_np);
+  INTERCEPT_FUNCTION(getsockopt);
   INTERCEPT_FUNCTION(setsockopt);
   INTERCEPT_FUNCTION(timer_settime);
   INTERCEPT_FUNCTION(select);

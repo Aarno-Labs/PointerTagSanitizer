@@ -232,7 +232,7 @@
 #endif
 
 // These socket options are not exposed by every supported libc. Their values
-// have been stable since Linux 4.18 or earlier.
+// match the upstream Linux UAPI at introduction and at the audited endpoints.
 #ifndef IPT_SO_SET_REPLACE
 #define IPT_SO_SET_REPLACE 64
 #endif
@@ -248,6 +248,21 @@
 #ifndef EBT_SO_SET_COUNTERS
 #define EBT_SO_SET_COUNTERS 129
 #endif
+#ifndef EBT_SO_GET_ENTRIES
+#define EBT_SO_GET_ENTRIES 129
+#endif
+#ifndef EBT_SO_GET_INIT_ENTRIES
+#define EBT_SO_GET_INIT_ENTRIES 131
+#endif
+#ifndef SOL_SCTP
+#define SOL_SCTP 132
+#endif
+#ifndef SCTP_SOCKOPT_CONNECTX3
+#define SCTP_SOCKOPT_CONNECTX3 111
+#endif
+#ifndef TCP_ZEROCOPY_RECEIVE
+#define TCP_ZEROCOPY_RECEIVE 35
+#endif
 #ifndef SOL_RDS
 #define SOL_RDS 276
 #endif
@@ -262,6 +277,12 @@
 #endif
 #ifndef XDP_UMEM_REG
 #define XDP_UMEM_REG 4
+#endif
+#ifndef SOL_MPTCP
+#define SOL_MPTCP 284
+#endif
+#ifndef MPTCP_FULL_INFO
+#define MPTCP_FULL_INFO 4
 #endif
 #ifndef IP_LOCAL_PORT_RANGE
 #define IP_LOCAL_PORT_RANGE 51
@@ -2293,323 +2314,6 @@ static uptr readSocketLengthForValidation(socklen_t *length) {
   return *clear_id(length);
 }
 
-static void requireSupportedFlatSocketOption(int level, int option) {
-  switch (level) {
-  case SOL_NETLINK:
-    switch (option) {
-    case NETLINK_ADD_MEMBERSHIP:
-    case NETLINK_DROP_MEMBERSHIP:
-    case NETLINK_PKTINFO:
-    case NETLINK_BROADCAST_ERROR:
-    case NETLINK_NO_ENOBUFS:
-    case NETLINK_RX_RING:
-    case NETLINK_TX_RING:
-    case NETLINK_LISTEN_ALL_NSID:
-    case NETLINK_LIST_MEMBERSHIPS:
-    case NETLINK_CAP_ACK:
-    case NETLINK_EXT_ACK:
-    case NETLINK_GET_STRICT_CHK:
-      return;
-    }
-    break;
-  case SOL_SOCKET:
-    switch (option) {
-    case SO_DEBUG:
-    case SO_REUSEADDR:
-    case SO_REUSEPORT:
-    case SO_DONTROUTE:
-    case SO_KEEPALIVE:
-    case SO_BROADCAST:
-    case SO_OOBINLINE:
-    case SO_NO_CHECK:
-    case SO_PRIORITY:
-    case SO_BSDCOMPAT:
-    case SO_SNDBUF:
-    case SO_RCVBUF:
-    case SO_SNDLOWAT:
-    case SO_RCVLOWAT:
-    case SO_SNDTIMEO:
-    case SO_RCVTIMEO:
-    case SO_ERROR:
-    case SO_TYPE:
-    case SO_ACCEPTCONN:
-    case SO_LINGER:
-    case SO_PASSCRED:
-    case SO_PEERCRED:
-    case SO_SECURITY_AUTHENTICATION:
-    case SO_SECURITY_ENCRYPTION_TRANSPORT:
-    case SO_SECURITY_ENCRYPTION_NETWORK:
-    case SO_BINDTODEVICE:
-    case SO_PEERNAME:
-    case SO_TIMESTAMP:
-    case SO_TIMESTAMPNS:
-    case SO_TIMESTAMPING:
-    case SO_RCVBUFFORCE:
-    case SO_SNDBUFFORCE:
-    case SO_PASSSEC:
-    case SO_PEERSEC:
-    case SO_MARK:
-    case SO_PROTOCOL:
-    case SO_DOMAIN:
-    case SO_RXQ_OVFL:
-    case SO_WIFI_STATUS:
-    case SO_PEEK_OFF:
-    case SO_NOFCS:
-    case SO_LOCK_FILTER:
-    case SO_SELECT_ERR_QUEUE:
-    case SO_BUSY_POLL:
-    case SO_MAX_PACING_RATE:
-    case SO_BPF_EXTENSIONS:
-    case SO_DETACH_FILTER:
-    case SO_INCOMING_CPU:
-    case SO_ATTACH_BPF:
-    case SO_ATTACH_REUSEPORT_EBPF:
-    case SO_CNX_ADVICE:
-    case SO_MEMINFO:
-    case SO_INCOMING_NAPI_ID:
-    case SO_COOKIE:
-    case SO_PEERGROUPS:
-    case SO_ZEROCOPY:
-    case SO_TXTIME:
-    case SO_BINDTOIFINDEX:
-    case SO_TIMESTAMP_NEW:
-    case SO_TIMESTAMPNS_NEW:
-    case SO_TIMESTAMPING_NEW:
-    case SO_RCVTIMEO_NEW:
-    case SO_SNDTIMEO_NEW:
-    case SO_DETACH_REUSEPORT_BPF:
-    case SO_PREFER_BUSY_POLL:
-    case SO_BUSY_POLL_BUDGET:
-    case SO_NETNS_COOKIE:
-    case SO_BUF_LOCK:
-    case SO_RESERVE_MEM:
-    case SO_TXREHASH:
-    case SO_RCVMARK:
-    case SO_PASSPIDFD:
-    case SO_PEERPIDFD:
-      return;
-    }
-    break;
-  case IPPROTO_IP:
-    switch (option) {
-    case IP_TOS:
-    case IP_TTL:
-    case IP_HDRINCL:
-    case IP_OPTIONS:
-    case IP_ROUTER_ALERT:
-    case IP_RECVOPTS:
-    case IP_RETOPTS:
-    case IP_PKTINFO:
-    case IP_MTU_DISCOVER:
-    case IP_RECVERR:
-    case IP_RECVTTL:
-    case IP_RECVTOS:
-    case IP_MTU:
-    case IP_FREEBIND:
-    case IP_IPSEC_POLICY:
-    case IP_PASSSEC:
-    case IP_TRANSPARENT:
-    case IP_ORIGDSTADDR:
-    case IP_MINTTL:
-    case IP_NODEFRAG:
-    case IP_CHECKSUM:
-    case IP_BIND_ADDRESS_NO_PORT:
-    case IP_RECVFRAGSIZE:
-    case IP_RECVERR_RFC4884:
-    case IP_MULTICAST_IF:
-    case IP_MULTICAST_TTL:
-    case IP_MULTICAST_LOOP:
-    case IP_ADD_MEMBERSHIP:
-    case IP_DROP_MEMBERSHIP:
-    case IP_BLOCK_SOURCE:
-    case IP_UNBLOCK_SOURCE:
-    case IP_ADD_SOURCE_MEMBERSHIP:
-    case IP_DROP_SOURCE_MEMBERSHIP:
-    case IP_MSFILTER:
-    case MCAST_JOIN_GROUP:
-    case MCAST_BLOCK_SOURCE:
-    case MCAST_UNBLOCK_SOURCE:
-    case MCAST_LEAVE_GROUP:
-    case MCAST_JOIN_SOURCE_GROUP:
-    case MCAST_LEAVE_SOURCE_GROUP:
-    case MCAST_MSFILTER:
-    case IP_MULTICAST_ALL:
-    case IP_UNICAST_IF:
-    case IP_LOCAL_PORT_RANGE:
-    case IP_PROTOCOL:
-    case IP_XFRM_POLICY:
-      return;
-    }
-    break;
-  case IPPROTO_TCP:
-    switch (option) {
-    case TCP_NODELAY:
-    case TCP_USER_TIMEOUT:
-    case TCP_INQ:
-    case TCP_MAXSEG:
-    case TCP_CORK:
-    case TCP_QUICKACK:
-    case TCP_KEEPIDLE:
-    case TCP_KEEPINTVL:
-    case TCP_KEEPCNT:
-    case TCP_SYNCNT:
-    case TCP_LINGER2:
-    case TCP_DEFER_ACCEPT:
-    case TCP_WINDOW_CLAMP:
-    case TCP_NOTSENT_LOWAT:
-    case TCP_FASTOPEN:
-    case TCP_FASTOPEN_CONNECT:
-    case TCP_FASTOPEN_NO_COOKIE:
-    case TCP_TX_DELAY:
-    case TCP_CONGESTION:
-    case TCP_INFO:
-    case TCP_CC_INFO:
-    case TCP_THIN_LINEAR_TIMEOUTS:
-    case TCP_THIN_DUPACK:
-    case TCP_REPAIR:
-    case TCP_REPAIR_QUEUE:
-    case TCP_QUEUE_SEQ:
-    case TCP_REPAIR_OPTIONS:
-    case TCP_TIMESTAMP:
-    case TCP_SAVE_SYN:
-    case TCP_SAVED_SYN:
-    case TCP_REPAIR_WINDOW:
-    case TCP_ULP:
-    case TCP_FASTOPEN_KEY:
-    case TCP_MD5SIG:
-    case TCP_MD5SIG_EXT:
-    case TCP_COOKIE_TRANSACTIONS:
-    case TCP_AO_ADD_KEY:
-    case TCP_AO_DEL_KEY:
-    case TCP_AO_INFO:
-    case TCP_AO_GET_KEYS:
-    case TCP_AO_REPAIR:
-      return;
-    }
-    break;
-  case IPPROTO_IPV6:
-    switch (option) {
-    case IPV6_ADDRFORM:
-    case IPV6_2292PKTINFO:
-    case IPV6_2292HOPOPTS:
-    case IPV6_2292DSTOPTS:
-    case IPV6_2292RTHDR:
-    case IPV6_2292HOPLIMIT:
-    case IPV6_CHECKSUM:
-    case IPV6_NEXTHOP:
-    case IPV6_AUTHHDR:
-    case IPV6_FLOWINFO:
-    case IPV6_UNICAST_HOPS:
-    case IPV6_MULTICAST_IF:
-    case IPV6_MULTICAST_HOPS:
-    case IPV6_MULTICAST_LOOP:
-    case IPV6_JOIN_GROUP:
-    case IPV6_LEAVE_GROUP:
-    case IPV6_ROUTER_ALERT:
-    case IPV6_MTU_DISCOVER:
-    case IPV6_MTU:
-    case IPV6_RECVERR:
-    case IPV6_V6ONLY:
-    case IPV6_JOIN_ANYCAST:
-    case IPV6_LEAVE_ANYCAST:
-    case IPV6_MULTICAST_ALL:
-    case IPV6_ROUTER_ALERT_ISOLATE:
-    case IPV6_RECVERR_RFC4884:
-    case IPV6_FLOWLABEL_MGR:
-    case IPV6_FLOWINFO_SEND:
-    case IPV6_IPSEC_POLICY:
-    case IPV6_XFRM_POLICY:
-    case IPV6_HDRINCL:
-    case MCAST_JOIN_GROUP:
-    case MCAST_BLOCK_SOURCE:
-    case MCAST_UNBLOCK_SOURCE:
-    case MCAST_LEAVE_GROUP:
-    case MCAST_JOIN_SOURCE_GROUP:
-    case MCAST_LEAVE_SOURCE_GROUP:
-    case MCAST_MSFILTER:
-    case IPV6_RECVPKTINFO:
-    case IPV6_PKTINFO:
-    case IPV6_RECVHOPLIMIT:
-    case IPV6_HOPLIMIT:
-    case IPV6_RECVHOPOPTS:
-    case IPV6_HOPOPTS:
-    case IPV6_RTHDRDSTOPTS:
-    case IPV6_RECVRTHDR:
-    case IPV6_RTHDR:
-    case IPV6_RECVDSTOPTS:
-    case IPV6_DSTOPTS:
-    case IPV6_RECVPATHMTU:
-    case IPV6_PATHMTU:
-    case IPV6_DONTFRAG:
-    case IPV6_RECVTCLASS:
-    case IPV6_TCLASS:
-    case IPV6_AUTOFLOWLABEL:
-    case IPV6_ADDR_PREFERENCES:
-    case IPV6_MINHOPCOUNT:
-    case IPV6_ORIGDSTADDR:
-    case IPV6_TRANSPARENT:
-    case IPV6_UNICAST_IF:
-    case IPV6_RECVFRAGSIZE:
-    case IPV6_FREEBIND:
-      return;
-    }
-    break;
-  case IPPROTO_ICMPV6:
-    if (option == ICMP6_FILTER) {
-      return;
-    }
-    break;
-  case IPPROTO_UDP:
-    switch (option) {
-    case UDP_CORK:
-    case UDP_ENCAP:
-    case UDP_NO_CHECK6_TX:
-    case UDP_NO_CHECK6_RX:
-    case UDP_SEGMENT:
-    case UDP_GRO:
-      return;
-    }
-    break;
-  case SOL_RAW:
-    if (option == ICMP_FILTER) {
-      return;
-    }
-    break;
-  case SOL_PACKET:
-    switch (option) {
-    case PACKET_ADD_MEMBERSHIP:
-    case PACKET_DROP_MEMBERSHIP:
-    case PACKET_RECV_OUTPUT:
-    case PACKET_COPY_THRESH:
-    case PACKET_AUXDATA:
-    case PACKET_VERSION:
-    case PACKET_HDRLEN:
-    case PACKET_RESERVE:
-    case PACKET_TIMESTAMP:
-    case PACKET_RX_RING:
-    case PACKET_TX_RING:
-    case PACKET_STATISTICS:
-    case PACKET_LOSS:
-    case PACKET_TX_TIMESTAMP:
-    case PACKET_FANOUT:
-    case PACKET_TX_HAS_OFF:
-    case PACKET_QDISC_BYPASS:
-    case PACKET_ROLLOVER_STATS:
-    case PACKET_FANOUT_DATA:
-    case PACKET_IGNORE_OUTGOING:
-    case PACKET_VNET_HDR:
-    case PACKET_VNET_HDR_SZ:
-    case PACKET_ORIGDEV:
-      return;
-    }
-    break;
-  }
-
-  Report("PTSan does not support socket option level %d, option %d\n", level,
-         option);
-  internal__exit(1);
-}
-
 static sptr SYSCALL_HANDLER(setsockopt)(const SyscallExecutor &executor,
                                         int socket_fd,
                                         int level, int option,
@@ -2660,7 +2364,21 @@ static sptr SYSCALL_HANDLER(getsockopt)(const SyscallExecutor &executor,
                                         int socket_fd,
                                         int level, int option, void *value,
                                         socklen_t *value_size) {
-  requireSupportedFlatSocketOption(level, option);
+  // Unknown options use the flat default below. These audited pointer-bearing
+  // layouts cannot be translated safely without typed handling.
+  const bool has_unsupported_pointer_layout =
+      (level == SOL_IP &&
+       (option == EBT_SO_GET_ENTRIES ||
+        option == EBT_SO_GET_INIT_ENTRIES)) ||
+      (level == SOL_SCTP && option == SCTP_SOCKOPT_CONNECTX3) ||
+      (level == IPPROTO_TCP && option == TCP_ZEROCOPY_RECEIVE) ||
+      (level == SOL_MPTCP && option == MPTCP_FULL_INFO);
+  if (has_unsupported_pointer_layout) {
+    Report("PTSan does not support socket option level %d, option %d because "
+           "its layout contains nested or retained pointers\n",
+           level, option);
+    internal__exit(1);
+  }
 
   const uptr initial_size = readSocketLengthForValidation(value_size);
   value = checkAndStrip(value, initial_size);
