@@ -1,0 +1,20 @@
+# REQUIRES: glibc-static
+# RUN: %glibc_cc %S/../fcntl_extended.c -o %t
+# RUN: %run %t good
+# RUN: /bin/sh -c 'for api in libc syscall; do \
+# RUN:   for command in get set; do \
+# RUN:     not %run %t bad-$api-$command 2>&1 | \
+# RUN:       FileCheck --check-prefix=BAD %S/../fcntl_extended.c || exit 1; \
+# RUN:   done; \
+# RUN:   not %run %t unsupported-$api 2>&1 | \
+# RUN:     FileCheck --check-prefix=REJECTED \
+# RUN:       %S/../fcntl_extended.c || exit 1; \
+# RUN: done'
+# RUN: %glibc_cc -DTEST_FCNTL64 %S/../fcntl_extended.c -o %t.64
+# RUN: %run %t.64 good
+# RUN: /bin/sh -c 'for command in get set; do \
+# RUN:   not %run %t.64 bad-libc-$command 2>&1 | \
+# RUN:     FileCheck --check-prefix=BAD %S/../fcntl_extended.c || exit 1; \
+# RUN: done; \
+# RUN: not %run %t.64 unsupported-libc 2>&1 | \
+# RUN:   FileCheck --check-prefix=REJECTED %S/../fcntl_extended.c'

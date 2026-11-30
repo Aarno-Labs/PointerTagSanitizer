@@ -152,6 +152,10 @@ static void ptsan_build_argv_from_varargs_into(const char *arg0, va_list &ap,
 
 
 DECLARE_REAL(long, syscall, long number, ...)
+DECLARE_REAL(int, fcntl, int fd, int command, ...)
+#if SANITIZER_GLIBC
+DECLARE_REAL(int, fcntl64, int fd, int command, ...)
+#endif
 
 struct LibcSyscallExecutor final : SyscallExecutor {
   sptr operator()(sptr number, sptr a, sptr b, sptr c, sptr d, sptr e,
@@ -161,6 +165,43 @@ struct LibcSyscallExecutor final : SyscallExecutor {
     return result == -1 ? -errno : result;
   }
 };
+
+using FcntlFunction = int (*)(int, int, ...);
+
+struct LibcFcntlExecutor final : SyscallExecutor {
+  explicit LibcFcntlExecutor(FcntlFunction function) : function(function) {}
+
+  sptr operator()(sptr number, sptr fd, sptr command, sptr argument, sptr,
+                  sptr, sptr) const override {
+    CHECK_EQ(number, SYS_fcntl);
+    errno = 0;
+    const int result = function((int)fd, (int)command, (void *)argument);
+    error = errno;
+    return result;
+  }
+
+  FcntlFunction function;
+  mutable int error = 0;
+};
+
+static int interceptFcntl(FcntlFunction function, int fd, int command,
+                          uptr argument) {
+  ENSURE_PTSAN_INITED();
+  InLibcGuard _ig;
+
+  const int saved_errno = errno;
+  LibcFcntlExecutor executor(function);
+  const sptr result = dispatchSyscall(executor, SYS_fcntl, (sptr)fd,
+                                      (sptr)command, (sptr)argument, 0, 0, 0);
+  // F_GETOWN may validly return a negative process-group ID. Use the errno
+  // recorded by libc instead of interpreting negative results as raw errors.
+  if (result == -1 && executor.error != 0) {
+    errno = executor.error;
+    return -1;
+  }
+  errno = saved_errno;
+  return (int)result;
+}
 
 INTERCEPTOR(long, syscall, long number, ...) {
   // Match musl's public syscall entry: collect all six ABI slots, leaving
@@ -1576,6 +1617,26 @@ INTERCEPTOR(int, clock_nanosleep, clockid_t clock_id, int flags,
 
   return res;
 }
+
+INTERCEPTOR(int, fcntl, int fd, int command, ...) {
+  // glibc and musl consume one machine-word vararg for every command. On
+  // PTSan's supported ABIs this also covers commands with no third argument.
+  va_list arguments;
+  va_start(arguments, command);
+  const uptr argument = va_arg(arguments, uptr);
+  va_end(arguments);
+  return interceptFcntl(REAL(fcntl), fd, command, argument);
+}
+
+#if SANITIZER_GLIBC
+INTERCEPTOR(int, fcntl64, int fd, int command, ...) {
+  va_list arguments;
+  va_start(arguments, command);
+  const uptr argument = va_arg(arguments, uptr);
+  va_end(arguments);
+  return interceptFcntl(REAL(fcntl64), fd, command, argument);
+}
+#endif
 
 INTERCEPTOR(int, getsockopt, int sockfd, int level, int optname, void *optval,
             socklen_t *optlen) {
@@ -3939,6 +4000,10 @@ void __ptsan::InitializeLibCHeaderInterceptors() {
   INTERCEPT_FUNCTION(clock_nanosleep);
   INTERCEPT_FUNCTION(sched_setaffinity);
   INTERCEPT_FUNCTION(pthread_setaffinity_np);
+  INTERCEPT_FUNCTION(fcntl);
+#if SANITIZER_GLIBC
+  INTERCEPT_FUNCTION(fcntl64);
+#endif
   INTERCEPT_FUNCTION(getsockopt);
   INTERCEPT_FUNCTION(setsockopt);
   INTERCEPT_FUNCTION(timer_settime);

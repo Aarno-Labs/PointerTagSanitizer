@@ -99,8 +99,18 @@
 #ifndef F_GETOWNER_UIDS
 #define F_GETOWNER_UIDS 17
 #endif
+#ifndef F_DUPFD_QUERY
+#define F_DUPFD_QUERY 1027
+#endif
+#ifndef F_CREATED_QUERY
+#define F_CREATED_QUERY 1028
+#endif
 #ifndef F_CANCELLK
 #define F_CANCELLK 1029
+#endif
+#ifndef F_GETDELEG
+#define F_GETDELEG 1039
+#define F_SETDELEG 1040
 #endif
 
 // Recent Linux control operations and options are not exposed by every
@@ -1168,8 +1178,15 @@ static sptr SYSCALL_HANDLER(set_tid_address)(const SyscallExecutor &executor,
   return result;
 }
 
-// fcntl's command determines whether its third argument is a scalar or points
-// to one of a small set of fixed-size public layouts.
+struct PTSanFileDelegation {
+  u32 flags;
+  u16 type;
+  u16 padding;
+};
+static_assert(sizeof(PTSanFileDelegation) == 8);
+
+// fcntl has a finite command set. Pointer commands use one of a small set of
+// fixed-size public layouts; scalar commands are enumerated below.
 static sptr SYSCALL_HANDLER(fcntl)(const SyscallExecutor &executor, int fd,
                                    int command, unsigned long argument) {
   switch (command) {
@@ -1206,6 +1223,13 @@ static sptr SYSCALL_HANDLER(fcntl)(const SyscallExecutor &executor, int fd,
     argument = (unsigned long)hint;
     break;
   }
+  case F_GETDELEG:
+  case F_SETDELEG: {
+    PTSanFileDelegation *delegation = (PTSanFileDelegation *)argument;
+    delegation = checkAndStrip(delegation, sizeof(PTSanFileDelegation));
+    argument = (unsigned long)delegation;
+    break;
+  }
   case F_DUPFD:
   case F_GETFD:
   case F_SETFD:
@@ -1218,6 +1242,8 @@ static sptr SYSCALL_HANDLER(fcntl)(const SyscallExecutor &executor, int fd,
   case F_SETLEASE:
   case F_GETLEASE:
   case F_NOTIFY:
+  case F_DUPFD_QUERY:
+  case F_CREATED_QUERY:
   case F_CANCELLK:
   case F_DUPFD_CLOEXEC:
   case F_SETPIPE_SZ:
@@ -1226,7 +1252,8 @@ static sptr SYSCALL_HANDLER(fcntl)(const SyscallExecutor &executor, int fd,
   case F_GET_SEALS:
     break;
   default:
-    UNREACHABLE("unsupported fcntl command");
+    Report("PTSan does not support fcntl command %d\n", command);
+    internal__exit(1);
   }
 
   const sptr result =
