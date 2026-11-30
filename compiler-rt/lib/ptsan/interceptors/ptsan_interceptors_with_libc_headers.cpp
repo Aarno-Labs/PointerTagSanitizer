@@ -1738,23 +1738,6 @@ INTERCEPTOR(int, pthread_setaffinity_np, pthread_t thread, size_t cpusetsize,
   return res;
 }
 
-INTERCEPTOR(int, futex, int *uaddr, int futex_op, int val,
-            const struct timespec *timeout, int *uaddr2, int val3) {
-  ENSURE_PTSAN_INITED();
-  InLibcGuard _ig;
-
-  int res = REAL(futex)(
-    clear_id(uaddr),
-    futex_op,
-    val,
-    clear_id(timeout),
-    clear_id(uaddr2),
-    val3
-  );
-
-  return res;
-}
-
 INTERCEPTOR(int, pthread_join, pthread_t thread, void **retval) {
     ENSURE_PTSAN_INITED();
     InLibcGuard _ig;
@@ -4008,7 +3991,6 @@ void __ptsan::InitializeLibCHeaderInterceptors() {
   INTERCEPT_FUNCTION(setsockopt);
   INTERCEPT_FUNCTION(timer_settime);
   INTERCEPT_FUNCTION(select);
-  INTERCEPT_FUNCTION(futex);
   INTERCEPT_FUNCTION(pthread_join);
   INTERCEPT_FUNCTION(___pthread_join);
   INTERCEPT_FUNCTION(__pthread_clockjoin_ex);

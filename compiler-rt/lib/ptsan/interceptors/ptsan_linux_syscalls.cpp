@@ -95,6 +95,12 @@
 #include <termios.h>
 #include <time.h>
 
+// Robust-unlock modifiers are newer than some supported build headers.
+#ifndef FUTEX_ROBUST_UNLOCK
+#define FUTEX_ROBUST_UNLOCK 512
+#define FUTEX_ROBUST_LIST32 1024
+#endif
+
 // Linux commands which are not exposed by every libc's fcntl.h.
 #ifndef F_GETOWNER_UIDS
 #define F_GETOWNER_UIDS 17
@@ -1126,7 +1132,13 @@ static sptr SYSCALL_HANDLER(futex)(const SyscallExecutor &executor,
                                    int third_value) {
   address = checkAndStrip(address, sizeof(int));
 
-  const int command = operation & FUTEX_CMD_MASK;
+  // FUTEX_CMD_MASK depends on build headers, so spell out every modifier whose
+  // ABI we understand. Unknown modifier bits remain in command and are
+  // rejected. The original operation still reaches the kernel, so an older
+  // kernel can reject recognized modifiers it does not support.
+  const int command =
+      operation & ~(FUTEX_PRIVATE_FLAG | FUTEX_CLOCK_REALTIME |
+                    FUTEX_ROBUST_UNLOCK | FUTEX_ROBUST_LIST32);
   switch (command) {
   case FUTEX_WAIT:
   case FUTEX_LOCK_PI:
@@ -1153,13 +1165,24 @@ static sptr SYSCALL_HANDLER(futex)(const SyscallExecutor &executor,
     second_address = checkAndStrip(second_address, sizeof(int));
     break;
   case FUTEX_WAKE:
-  case FUTEX_FD:
   case FUTEX_UNLOCK_PI:
+  case FUTEX_WAKE_BITSET: {
+    if (operation & FUTEX_ROBUST_UNLOCK) {
+      // Robust unlock clears the list_op_pending slot passed in uaddr2.
+      // FUTEX_ROBUST_LIST32 selects its compat-width representation.
+      const uptr pending_size = operation & FUTEX_ROBUST_LIST32
+                                    ? sizeof(u32)
+                                    : sizeof(uptr);
+      second_address = checkAndStrip(second_address, pending_size);
+    }
+    break;
+  }
+  case FUTEX_FD:
   case FUTEX_TRYLOCK_PI:
-  case FUTEX_WAKE_BITSET:
     break;
   default:
-    UNREACHABLE("unsupported futex operation");
+    Report("PTSan does not support futex operation %d\n", operation);
+    internal__exit(1);
   }
 
   const sptr result =

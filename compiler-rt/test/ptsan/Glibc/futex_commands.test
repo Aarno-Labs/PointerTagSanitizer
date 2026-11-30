@@ -1,0 +1,12 @@
+# REQUIRES: glibc-static
+# RUN: %glibc_cc %S/../futex_commands.c -o %t
+# RUN: %run %t good
+# RUN: /bin/sh -c 'for mode in address timeout second robust robust32; do \
+# RUN:   not %run %t bad-$mode 2>&1 | \
+# RUN:     FileCheck --check-prefix=BAD %S/../futex_commands.c || exit 1; \
+# RUN: done'
+# RUN: /bin/sh -c 'for mode in command flag; do \
+# RUN:   not %run %t unsupported-$mode 2>&1 | \
+# RUN:     FileCheck --check-prefix=REJECTED \
+# RUN:       %S/../futex_commands.c || exit 1; \
+# RUN: done'
