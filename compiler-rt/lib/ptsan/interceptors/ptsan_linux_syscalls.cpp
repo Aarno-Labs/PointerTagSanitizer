@@ -53,6 +53,7 @@
 #include <net/if_arp.h>
 
 #include <linux/ethtool.h>
+#include <linux/fiemap.h>
 #include <linux/filter.h>
 #include <linux/fs.h>
 #include <linux/futex.h>
@@ -1451,6 +1452,45 @@ static_assert(sizeof(KernelTermios2) == 44);
 static_assert(__builtin_offsetof(KernelTermios2, ispeed) == 36);
 static_assert(__builtin_offsetof(KernelTermios2, ospeed) == 40);
 
+static struct fiemap *checkAndStripFiemap(struct fiemap *map) {
+  struct fiemap *source = clear_id(map);
+  if (!checkMemoryRange(map, sizeof(struct fiemap))) {
+    return source;
+  }
+
+  // Linux rejects larger counts after copying only the fixed header. Match
+  // FIEMAP_MAX_EXTENTS from fs/ioctl.c before validating the extent array.
+  constexpr uptr max_extents =
+      UINT32_MAX / sizeof(struct fiemap_extent);
+  if (source->fm_extent_count <= max_extents) {
+    const uptr size =
+        sizeof(struct fiemap) +
+        (uptr)source->fm_extent_count * sizeof(struct fiemap_extent);
+    checkMemoryRange(map, size);
+  }
+  return source;
+}
+
+static struct file_dedupe_range *
+checkAndStripFileDedupeRange(struct file_dedupe_range *range) {
+  struct file_dedupe_range *source = clear_id(range);
+  constexpr uptr count_end =
+      __builtin_offsetof(struct file_dedupe_range, dest_count) +
+      sizeof(source->dest_count);
+  if (!checkMemoryRange(range, count_end)) {
+    return source;
+  }
+
+  const uptr size =
+      sizeof(struct file_dedupe_range) +
+      (uptr)source->dest_count * sizeof(struct file_dedupe_range_info);
+  // Linux reads only dest_count before rejecting arrays larger than one page.
+  if (size <= GetPageSizeCached()) {
+    checkMemoryRange(range, size);
+  }
+  return source;
+}
+
 // ioctl request numbers select the type of the variadic third argument. Keep
 // this as an explicit list: many legacy requests do not encode their layout,
 // while some device-specific structures contain nested pointers.
@@ -1492,6 +1532,16 @@ static sptr SYSCALL_HANDLER(ioctl)(const SyscallExecutor &executor, int fd,
   case FICLONE:
     // Linux fs/ioctl.c interprets the third argument as the source fd itself.
     break;
+  case FS_IOC_FIEMAP: {
+    argument =
+        (unsigned long)checkAndStripFiemap((struct fiemap *)argument);
+    break;
+  }
+  case FIDEDUPERANGE: {
+    argument = (unsigned long)checkAndStripFileDedupeRange(
+        (struct file_dedupe_range *)argument);
+    break;
+  }
   case TCGETS:
   case TCSETS:
   case TCSETSW:
