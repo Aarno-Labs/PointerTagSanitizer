@@ -20,7 +20,7 @@ on:
       group:
         description: "Select one group, or all supported groups sequentially"
         type: choice
-        options: [software, lam, id32, glibc-stack-off, instrumented-glibc, all]
+        options: [software, lam, id32, glibc-stack-off, all]
         default: software
       suite:
         description: "Benchmark suite to measure"
@@ -55,7 +55,11 @@ jobs:
       fail-fast: false
       max-parallel: 1
       matrix:
-        group: ${{ fromJSON(inputs.group == 'all' && (inputs.suite == 'fleetbench' && '["id32", "software", "instrumented-glibc"]' || '["id32", "software", "lam", "glibc-stack-off", "instrumented-glibc"]') || format('["{0}"]', inputs.group)) }}
+        group: >-
+          ${{ fromJSON(inputs.group == 'all' &&
+              (inputs.suite == 'fleetbench' && '["id32", "software"]' ||
+               '["id32", "software", "lam", "glibc-stack-off"]') ||
+              format('["{0}"]', inputs.group)) }}
     defaults:
       run:
         shell: bash
@@ -80,7 +84,10 @@ jobs:
         run: |
           set -euo pipefail
           test "$(id -un)" = ptsan-ci
-          case "$PERF_GROUP" in software|lam|id32|glibc-stack-off|instrumented-glibc) ;; *) exit 1 ;; esac
+          case "$PERF_GROUP" in
+            software|lam|id32|glibc-stack-off) ;;
+            *) exit 1 ;;
+          esac
           case "$PERF_SUITE" in all|multisource|spec|fleetbench) ;; *) exit 1 ;; esac
           if [[ "$PERF_SUITE" == fleetbench &&
                 ( "$PERF_GROUP" == lam || "$PERF_GROUP" == glibc-stack-off ) ]]; then
@@ -173,7 +180,6 @@ jobs:
           "$BUILD_DIR/lam-probe" 2>&1 | tee ci-results/performance/lam-probe.log
 
       - name: Copy pinned musl source
-        if: matrix.group != 'instrumented-glibc'
         run: |
           set -euo pipefail
           : > ci-results/performance/source-revisions.txt
@@ -203,7 +209,7 @@ jobs:
           fi
 
       - name: Copy pinned glibc source
-        if: matrix.group == 'instrumented-glibc'
+        if: matrix.group != 'glibc-stack-off'
         run: |
           set -euo pipefail
           expected=f762ccf84f122d1354f103a151cba8bde797d521
@@ -230,7 +236,7 @@ jobs:
 
       - name: Fetch Fleetbench and pinned Bazel
         id: fleetbench_source
-        if: ${{ (inputs.suite == 'all' || inputs.suite == 'fleetbench') && (matrix.group == 'software' || matrix.group == 'id32' || matrix.group == 'instrumented-glibc') }}
+        if: ${{ (inputs.suite == 'all' || inputs.suite == 'fleetbench') && (matrix.group == 'software' || matrix.group == 'id32') }}
         timeout-minutes: 15
         run: python .github/scripts/ptsan_fleetbench.py fetch
 
@@ -240,12 +246,16 @@ jobs:
           set -euo pipefail
           lam=OFF
           dependency_args=()
-          if [[ "$PERF_GROUP" == instrumented-glibc ]]; then
-            dependency_args=(-DPTSAN_GLIBC_SOURCE_DIR="$BUILD_DIR/glibc-src"
-                             '-DPTSAN_GLIBC_MODES=id32-strict-shared;id32-nonstrict-shared')
-          elif test "$PERF_GROUP" != glibc-stack-off; then
+          if test "$PERF_GROUP" != glibc-stack-off; then
             dependency_args=(-DPTSAN_MUSL_SOURCE_DIR="$BUILD_DIR/musl-src"
-                             -DPTSAN_BUILD_BASELINE_DEPENDENCIES=ON)
+                             -DPTSAN_BUILD_BASELINE_DEPENDENCIES=ON
+                             -DPTSAN_GLIBC_SOURCE_DIR="$BUILD_DIR/glibc-src")
+            case "$PERF_GROUP" in
+              software) glibc_modes='strict-shared;nonstrict-shared' ;;
+              lam) glibc_modes='strict-lam-shared;nonstrict-lam-shared' ;;
+              id32) glibc_modes='id32-strict-shared;id32-nonstrict-shared' ;;
+            esac
+            dependency_args+=("-DPTSAN_GLIBC_MODES=$glibc_modes")
           fi
           if [[ "$PERF_GROUP" == lam || "$PERF_GROUP" == glibc-stack-off ]]; then
             lam=ON
@@ -301,7 +311,7 @@ jobs:
             --cpu "$PERF_CPU" --repetitions "$PERF_REPETITIONS"
 
       - name: Measure Fleetbench
-        if: ${{ !cancelled() && (inputs.suite == 'all' || inputs.suite == 'fleetbench') && (matrix.group == 'software' || matrix.group == 'id32' || matrix.group == 'instrumented-glibc') && steps.benchmark_policy.outcome == 'success' }}
+        if: ${{ !cancelled() && (inputs.suite == 'all' || inputs.suite == 'fleetbench') && (matrix.group == 'software' || matrix.group == 'id32') && steps.benchmark_policy.outcome == 'success' }}
         run: |
           df -h "$BUILD_DIR"
           python .github/scripts/ptsan-performance.py run --suite fleetbench --group "$PERF_GROUP" \

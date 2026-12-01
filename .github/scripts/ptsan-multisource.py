@@ -124,7 +124,8 @@ def main():
     parser.add_argument("action", nargs="?", choices=["build", "validate"])
     parser.add_argument("mode", nargs="?", choices=MODES)
     parser.add_argument("--build-worker", type=Path, help=argparse.SUPPRESS)
-    parser.add_argument("--modes", choices=["software", "lam", "id32", "all", "instrumented-glibc"], default="all")
+    parser.add_argument("--modes", choices=["software", "lam", "id32", "all"],
+                        default="all")
     args = parser.parse_args()
     modes = selected_modes(args.modes)
     if args.mode and args.mode not in modes:

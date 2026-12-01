@@ -8,19 +8,18 @@ release or a fork cannot execute these jobs.
 
 The candidate sequence is:
 
-1. Correctness: ID32, software, LAM, then instrumented glibc, with every
-   supported suite.
-2. If all correctness groups pass, performance: ID32, software, LAM,
-   glibc-stack-off, then instrumented glibc, with every supported suite and one
-   repetition.
+1. Correctness: ID32, software, then LAM, with instrumented glibc included in
+   each group alongside system glibc and instrumented musl. Each group runs
+   static and shared glibc regressions in strict and non-strict modes.
+2. If all correctness groups pass, performance: ID32, software, LAM, then
+   glibc-stack-off, with every supported suite and one repetition.
 
 Later correctness groups run after an ordinary earlier failure. Performance
-requires success from all four correctness groups. A performance failure does
+requires success from all three correctness groups. A performance failure does
 not suppress later performance groups. Failures remain failures in the overall
-workflow. In the candidate sequence, Fleetbench runs for software, ID32, and
-instrumented glibc.
-Both manual workflows include `instrumented-glibc` in their `all` group
-selection, including Fleetbench with strict and nonstrict shared ID32 glibc.
+workflow. Fleetbench runs for software and ID32, including their instrumented
+glibc modes. LAM runs MultiSource and SPEC. Each group has its own build
+directory and removes it after successful artifact upload.
 
 Explicit job dependencies enforce this order. Each invocation checks out the
 selected commit. A new candidate dispatch supersedes an older candidate for the

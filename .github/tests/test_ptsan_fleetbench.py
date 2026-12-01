@@ -95,7 +95,7 @@ class FleetbenchTests(unittest.TestCase):
                 for performance in (False, True):
                     with self.subTest(mode=mode, family=family, performance=performance):
                         rows, errors = self.run_family(mode, family, 1, fleet.EXHAUSTION, performance)
-                        if mode == 'musl-strict' and family in fleet.ID16_EXHAUSTION_CASES:
+                        if mode in ('musl-strict', 'glibc-instrumented') and family in fleet.ID16_EXHAUSTION_CASES:
                             self.assertEqual(errors, [])
                             self.assertEqual([row['name'] for row in rows], [
                                 family + '/' + name for name in fleet.ID16_EXHAUSTION_CASES[family]])

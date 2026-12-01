@@ -283,7 +283,8 @@ def main():
     parser.add_argument("mode", nargs="?", choices=MODES)
     parser.add_argument("--build-worker", type=Path, help=argparse.SUPPRESS)
     parser.add_argument("--run-worker", type=Path, help=argparse.SUPPRESS)
-    parser.add_argument("--modes", choices=["software", "lam", "id32", "all", "instrumented-glibc"], default="all")
+    parser.add_argument("--modes", choices=["software", "lam", "id32", "all"],
+                        default="all")
     parser.add_argument("--size", choices=["test", "ref"], default="test")
     parser.add_argument("--run-jobs", type=int, help="ref concurrency ceiling; defaults to all allowed CPUs")
     parser.add_argument("--run-timeout", type=int, default=14400, help="seconds per ref workload")

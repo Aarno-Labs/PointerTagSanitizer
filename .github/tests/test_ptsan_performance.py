@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 SCRIPTS = Path(__file__).resolve().parents[1] / 'scripts'
 sys.path.insert(0, str(SCRIPTS))
-from ptsan_ci_modes import BASELINES, ID32_MODES
+from ptsan_ci_modes import BASELINES, selected_modes
 
 spec = importlib.util.spec_from_file_location('performance', SCRIPTS / 'ptsan-performance.py')
 performance = importlib.util.module_from_spec(spec)
@@ -20,18 +20,18 @@ spec.loader.exec_module(performance)
 class PerformanceTests(unittest.TestCase):
     def test_all_groups_use_the_selected_matrix_group(self):
         workflow = (SCRIPTS.parent / 'workflows/ptsan-performance.yml').read_text()
-        self.assertIn('options: [software, lam, id32, glibc-stack-off, instrumented-glibc, all]', workflow)
+        self.assertIn('options: [software, lam, id32, glibc-stack-off, all]', workflow)
         self.assertIn('PERF_GROUP: ${{ matrix.group }}', workflow)
         self.assertIn('max-parallel: 1', workflow)
         self.assertIn('fail-fast: false', workflow)
-        self.assertIn('["id32", "software", "lam", "glibc-stack-off", "instrumented-glibc"]', workflow)
-        self.assertIn("inputs.suite == 'fleetbench' && '[\"id32\", \"software\", \"instrumented-glibc\"]'", workflow)
+        self.assertIn('["id32", "software", "lam", "glibc-stack-off"]', workflow)
+        self.assertIn('["id32", "software"]', workflow)
+        self.assertNotIn('instrumented-glibc-', workflow)
         for name in ('Fetch Fleetbench and pinned Bazel', 'Measure Fleetbench'):
             section = workflow.split(f'- name: {name}', 1)[1]
             section = section.split('\n      - name:', 1)[0]
             self.assertIn("matrix.group == 'software'", section)
             self.assertIn("matrix.group == 'id32'", section)
-            self.assertIn("matrix.group == 'instrumented-glibc'", section)
             self.assertNotIn('inputs.group', section)
 
     def test_workflow_can_select_benchmark_suite(self):
@@ -131,21 +131,38 @@ class PerformanceTests(unittest.TestCase):
                 self.assertTrue(all(len(row) == columns for row in rows))
 
     def test_id32_modes_and_comparisons(self):
-        self.assertEqual(performance.modes('id32'), BASELINES + ID32_MODES)
+        self.assertEqual(performance.modes('id32'), BASELINES + selected_modes('id32'))
         self.assertEqual(performance.suites('id32'), performance.SUITES)
         self.assertEqual(performance.primary_pairs('id32'), [
             ('glibc-id32', 'plain-glibc'), ('musl-strict-id32', 'plain-musl'),
-            ('musl-nonstrict-id32', 'plain-musl')])
+            ('musl-nonstrict-id32', 'plain-musl'),
+            ('glibc-instrumented-id32', 'plain-glibc'),
+            ('glibc-instrumented-nonstrict-id32', 'plain-glibc')])
 
-    def test_instrumented_glibc_performance_group(self):
-        checked = ('glibc-instrumented-id32', 'glibc-instrumented-nonstrict-id32')
-        self.assertEqual(performance.modes('instrumented-glibc'), ('plain-glibc',) + checked)
-        self.assertEqual(performance.suites('instrumented-glibc'), performance.SUITES)
-        self.assertEqual(performance.primary_pairs('instrumented-glibc'),
-                         [(mode, 'plain-glibc') for mode in checked])
+    def test_instrumented_glibc_modes_are_in_encoding_groups(self):
+        for group, checked in (
+                ('software', ('glibc-instrumented', 'glibc-instrumented-nonstrict')),
+                ('lam', ('glibc-instrumented-lam', 'glibc-instrumented-nonstrict-lam')),
+                ('id32', ('glibc-instrumented-id32', 'glibc-instrumented-nonstrict-id32'))):
+            self.assertEqual(performance.modes(group)[-2:], checked)
+            self.assertEqual(performance.suites(group),
+                             performance.SUITES[:2] if group == 'lam' else performance.SUITES)
+            self.assertEqual(performance.primary_pairs(group)[-2:],
+                             [(mode, 'plain-glibc') for mode in checked])
+
+    def test_instrumented_glibc_lam_requires_probe(self):
+        workflow = (SCRIPTS.parent / 'workflows/ptsan-performance.yml').read_text()
+        section = workflow.split('- name: Require working LAM_U48', 1)[1]
+        section = section.split('\n      - name:', 1)[0]
+        self.assertIn("matrix.group == 'lam'", section)
+        self.assertIn("lam) glibc_modes='strict-lam-shared;nonstrict-lam-shared'", workflow)
 
     def test_glibc_modes_keep_matching_compile_and_link_configs(self):
         for mode, prefix in (
+                ('glibc-instrumented', 'ptsan-glibc-strict-shared'),
+                ('glibc-instrumented-nonstrict', 'ptsan-glibc-nonstrict-shared'),
+                ('glibc-instrumented-lam', 'ptsan-glibc-strict-lam-shared'),
+                ('glibc-instrumented-nonstrict-lam', 'ptsan-glibc-nonstrict-lam-shared'),
                 ('glibc-instrumented-id32', 'ptsan-glibc-id32-strict-shared'),
                 ('glibc-instrumented-nonstrict-id32', 'ptsan-glibc-id32-nonstrict-shared')):
             with self.subTest(mode=mode):

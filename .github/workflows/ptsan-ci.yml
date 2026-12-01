@@ -16,7 +16,7 @@ on:
       group:
         description: "Configurations: one group, or all supported groups sequentially"
         type: choice
-        options: [software, lam, id32, instrumented-glibc, all]
+        options: [software, lam, id32, all]
         default: software
       suite:
         description: "Benchmark suite to validate"
@@ -45,7 +45,11 @@ jobs:
       fail-fast: false
       max-parallel: 1
       matrix:
-        group: ${{ fromJSON(inputs.group == 'all' && (inputs.suite == 'fleetbench' && '["software", "id32", "instrumented-glibc"]' || '["software", "lam", "id32", "instrumented-glibc"]') || format('["{0}"]', inputs.group)) }}
+        group: >-
+          ${{ fromJSON(inputs.group == 'all' &&
+              (inputs.suite == 'fleetbench' && '["software", "id32"]' ||
+               '["software", "lam", "id32"]') ||
+              format('["{0}"]', inputs.group)) }}
     defaults:
       run:
         shell: bash
@@ -56,13 +60,21 @@ jobs:
       MUSL_SOURCE: /home/ptsan-ci/sources/musl
       GLIBC_SOURCE: /home/ptsan-ci/sources/glibc
       LAM_DEPENDENCIES: ${{ matrix.group == 'lam' && 'ON' || 'OFF' }}
+      GLIBC_MODES: >-
+        ${{ matrix.group == 'software' && 'strict;nonstrict;strict-shared;nonstrict-shared' ||
+            matrix.group == 'lam' && 'strict-lam;nonstrict-lam;strict-lam-shared;nonstrict-lam-shared' ||
+            matrix.group == 'id32' && 'id32-strict;id32-nonstrict;id32-strict-shared;id32-nonstrict-shared' || '' }}
       GLIBC_MODE: ${{ matrix.group == 'id32' && 'glibc-id32' || matrix.group == 'lam' && 'glibc-lam' || 'glibc' }}
       NONSTRICT_MODE: >-
-        ${{ matrix.group == 'instrumented-glibc' && 'glibc-instrumented-nonstrict-id32' ||
-            matrix.group == 'id32' && 'musl-nonstrict-id32' || matrix.group == 'lam' && 'musl-nonstrict-lam' || 'musl-nonstrict' }}
+        ${{ matrix.group == 'id32' && 'musl-nonstrict-id32' || matrix.group == 'lam' && 'musl-nonstrict-lam' || 'musl-nonstrict' }}
       STRICT_MODE: >-
-        ${{ matrix.group == 'instrumented-glibc' && 'glibc-instrumented-id32' ||
-            matrix.group == 'id32' && 'musl-strict-id32' || matrix.group == 'lam' && 'musl-strict-lam' || 'musl-strict' }}
+        ${{ matrix.group == 'id32' && 'musl-strict-id32' || matrix.group == 'lam' && 'musl-strict-lam' || 'musl-strict' }}
+      GLIBC_NONSTRICT_MODE: >-
+        ${{ matrix.group == 'id32' && 'glibc-instrumented-nonstrict-id32' ||
+            matrix.group == 'lam' && 'glibc-instrumented-nonstrict-lam' || 'glibc-instrumented-nonstrict' }}
+      GLIBC_STRICT_MODE: >-
+        ${{ matrix.group == 'id32' && 'glibc-instrumented-id32' ||
+            matrix.group == 'lam' && 'glibc-instrumented-lam' || 'glibc-instrumented' }}
       SPEC_ROOT: /home/ptsan-ci/spec2017
       FLEETBENCH_L1_DATA_SIZE: ${{ vars.FLEETBENCH_L1_DATA_SIZE || '49152' }}
       FLEETBENCH_L2_SIZE: ${{ vars.FLEETBENCH_L2_SIZE || '3145728' }}
@@ -96,7 +108,6 @@ jobs:
             software) test "$BUILD_DIR" = /home/ptsan-ci/builds/PointerTagSanitizer-private/software ;;
             lam) test "$BUILD_DIR" = /home/ptsan-ci/builds/PointerTagSanitizer-private/lam ;;
             id32) test "$BUILD_DIR" = /home/ptsan-ci/builds/PointerTagSanitizer-private/id32 ;;
-            instrumented-glibc) test "$BUILD_DIR" = /home/ptsan-ci/builds/PointerTagSanitizer-private/instrumented-glibc ;;
             *) echo "Unknown CI group: $CI_GROUP" >&2; exit 1 ;;
           esac
           rm -rf -- "$BUILD_DIR"
@@ -192,7 +203,6 @@ jobs:
           } 2>&1 | tee ci-results/environment.log
 
       - name: Copy pinned musl source
-        if: matrix.group != 'instrumented-glibc'
         run: |
           set -euo pipefail
           {
@@ -219,7 +229,6 @@ jobs:
           } 2>&1 | tee ci-results/musl-source.log
 
       - name: Copy pinned glibc source
-        if: matrix.group == 'instrumented-glibc'
         run: |
           set -euo pipefail
           expected=f762ccf84f122d1354f103a151cba8bde797d521
@@ -250,6 +259,7 @@ jobs:
             -DPTSAN_BUILD_LAM_DEPENDENCIES="$LAM_DEPENDENCIES" \
             -DPTSAN_ID32_STACK_TEMPORAL_SAFETY=1 \
             -DPTSAN_GLIBC_SOURCE_DIR="${PTSAN_GLIBC_SOURCE_DIR:-}" \
+            -DPTSAN_GLIBC_MODES="$GLIBC_MODES" \
             -DLLVM_LIT_ARGS="-sv -j$(nproc) --timeout=300" \
             2>&1 | tee ci-results/configure.log
 
@@ -286,7 +296,7 @@ jobs:
             2>&1 | tee ci-results/check-ptsan-musl.log
 
       - name: Run instrumented glibc regressions
-        if: ${{ !cancelled() && matrix.group == 'instrumented-glibc' && steps.build.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           set -euo pipefail
           export LIT_OPTS="--output=$GITHUB_WORKSPACE/ci-results/check-ptsan-glibc.json --xunit-xml-output=$GITHUB_WORKSPACE/ci-results/check-ptsan-glibc.xml"
@@ -294,20 +304,26 @@ jobs:
             2>&1 | tee ci-results/check-ptsan-glibc.log
 
       - name: Check selected runtime and C++ dependencies
-        if: ${{ !cancelled() && matrix.group != 'software' && steps.build.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           set -euo pipefail
           {
             stack_temporal=1
-            if [[ "$CI_GROUP" == instrumented-glibc ]]; then
+            if [[ "$CI_GROUP" == id32 ]]; then
               id_bits=32
-              configs=(glibc-id32-nonstrict-shared glibc-id32-strict-shared)
-            elif [[ "$CI_GROUP" == id32 ]]; then
-              id_bits=32
-              configs=(glibc-id32 musl-id32-nonstrict musl-id32-strict musl-id32-strict-indicator)
-            else
+              configs=(glibc-id32 musl-id32-nonstrict musl-id32-strict
+                       musl-id32-strict-indicator glibc-id32-nonstrict
+                       glibc-id32-strict glibc-id32-nonstrict-shared
+                       glibc-id32-strict-shared)
+            elif [[ "$CI_GROUP" == lam ]]; then
               id_bits=15
-              configs=(glibc-lam musl-nonstrict-lam musl-strict-lam)
+              configs=(glibc-lam musl-nonstrict-lam musl-strict-lam
+                       glibc-nonstrict-lam glibc-strict-lam
+                       glibc-nonstrict-lam-shared glibc-strict-lam-shared)
+            else
+              id_bits=16
+              configs=(glibc-nonstrict glibc-strict
+                       glibc-nonstrict-shared glibc-strict-shared)
             fi
             for config in "${configs[@]}"; do
               exe="$BUILD_DIR/config-smoke-$config"
@@ -348,7 +364,7 @@ jobs:
           python .github/scripts/ptsan-multisource.py build --modes "$CI_GROUP"
 
       - name: Validate MultiSource with system glibc
-        if: ${{ !cancelled() && matrix.group != 'instrumented-glibc' && (inputs.suite == 'all' || inputs.suite == 'multisource') && (steps.multisource_build.outcome == 'success' || steps.multisource_build.outcome == 'failure') }}
+        if: ${{ !cancelled() && (inputs.suite == 'all' || inputs.suite == 'multisource') && (steps.multisource_build.outcome == 'success' || steps.multisource_build.outcome == 'failure') }}
         timeout-minutes: 60
         run: python .github/scripts/ptsan-multisource.py validate "$GLIBC_MODE" --modes "$CI_GROUP"
 
@@ -362,6 +378,16 @@ jobs:
         timeout-minutes: 60
         run: python .github/scripts/ptsan-multisource.py validate "$STRICT_MODE" --modes "$CI_GROUP"
 
+      - name: Validate MultiSource with ${{ env.GLIBC_NONSTRICT_MODE }}
+        if: ${{ !cancelled() && (inputs.suite == 'all' || inputs.suite == 'multisource') && (steps.multisource_build.outcome == 'success' || steps.multisource_build.outcome == 'failure') }}
+        timeout-minutes: 60
+        run: python .github/scripts/ptsan-multisource.py validate "$GLIBC_NONSTRICT_MODE" --modes "$CI_GROUP"
+
+      - name: Validate MultiSource with ${{ env.GLIBC_STRICT_MODE }}
+        if: ${{ !cancelled() && (inputs.suite == 'all' || inputs.suite == 'multisource') && (steps.multisource_build.outcome == 'success' || steps.multisource_build.outcome == 'failure') }}
+        timeout-minutes: 60
+        run: python .github/scripts/ptsan-multisource.py validate "$GLIBC_STRICT_MODE" --modes "$CI_GROUP"
+
       - name: Build SPEC benchmarks (${{ matrix.group }} configurations)
         id: spec_build
         if: ${{ !cancelled() && (inputs.suite == 'all' || inputs.suite == 'spec') && steps.build.outcome == 'success' }}
@@ -371,7 +397,7 @@ jobs:
           python .github/scripts/ptsan-spec.py build --modes "$CI_GROUP"
 
       - name: Validate SPEC test inputs with system glibc
-        if: ${{ !cancelled() && matrix.group != 'instrumented-glibc' && (inputs.suite == 'all' || inputs.suite == 'spec') && (steps.spec_build.outcome == 'success' || steps.spec_build.outcome == 'failure') }}
+        if: ${{ !cancelled() && (inputs.suite == 'all' || inputs.suite == 'spec') && (steps.spec_build.outcome == 'success' || steps.spec_build.outcome == 'failure') }}
         timeout-minutes: 90
         run: python .github/scripts/ptsan-spec.py validate "$GLIBC_MODE" --modes "$CI_GROUP"
 
@@ -384,6 +410,16 @@ jobs:
         if: ${{ !cancelled() && (inputs.suite == 'all' || inputs.suite == 'spec') && (steps.spec_build.outcome == 'success' || steps.spec_build.outcome == 'failure') }}
         timeout-minutes: 90
         run: python .github/scripts/ptsan-spec.py validate "$STRICT_MODE" --modes "$CI_GROUP"
+
+      - name: Validate SPEC test inputs with ${{ env.GLIBC_NONSTRICT_MODE }}
+        if: ${{ !cancelled() && (inputs.suite == 'all' || inputs.suite == 'spec') && (steps.spec_build.outcome == 'success' || steps.spec_build.outcome == 'failure') }}
+        timeout-minutes: 90
+        run: python .github/scripts/ptsan-spec.py validate "$GLIBC_NONSTRICT_MODE" --modes "$CI_GROUP"
+
+      - name: Validate SPEC test inputs with ${{ env.GLIBC_STRICT_MODE }}
+        if: ${{ !cancelled() && (inputs.suite == 'all' || inputs.suite == 'spec') && (steps.spec_build.outcome == 'success' || steps.spec_build.outcome == 'failure') }}
+        timeout-minutes: 90
+        run: python .github/scripts/ptsan-spec.py validate "$GLIBC_STRICT_MODE" --modes "$CI_GROUP"
 
       - name: Validate SPEC ref inputs (shared pool across configurations)
         if: ${{ !cancelled() && (inputs.suite == 'all' || inputs.suite == 'spec') && (steps.spec_build.outcome == 'success' || steps.spec_build.outcome == 'failure') }}

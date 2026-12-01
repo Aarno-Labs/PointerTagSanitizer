@@ -57,6 +57,10 @@
         "musl-nonstrict",
         "musl-strict",
         "glibc-lam",
+        "glibc-instrumented",
+        "glibc-instrumented-nonstrict",
+        "glibc-instrumented-lam",
+        "glibc-instrumented-nonstrict-lam",
         "musl-nonstrict-lam",
         "musl-strict-lam"
       ],
@@ -71,6 +75,10 @@
         "musl-nonstrict",
         "musl-strict",
         "glibc-lam",
+        "glibc-instrumented",
+        "glibc-instrumented-nonstrict",
+        "glibc-instrumented-lam",
+        "glibc-instrumented-nonstrict-lam",
         "musl-nonstrict-lam",
         "musl-strict-lam"
       ],
@@ -85,6 +93,10 @@
         "musl-nonstrict",
         "musl-strict",
         "glibc-lam",
+        "glibc-instrumented",
+        "glibc-instrumented-nonstrict",
+        "glibc-instrumented-lam",
+        "glibc-instrumented-nonstrict-lam",
         "musl-nonstrict-lam",
         "musl-strict-lam"
       ],
@@ -99,6 +111,10 @@
         "musl-nonstrict",
         "musl-strict",
         "glibc-lam",
+        "glibc-instrumented",
+        "glibc-instrumented-nonstrict",
+        "glibc-instrumented-lam",
+        "glibc-instrumented-nonstrict-lam",
         "musl-nonstrict-lam",
         "musl-strict-lam"
       ],
@@ -112,6 +128,8 @@
         "glibc",
         "musl-nonstrict",
         "glibc-lam",
+        "glibc-instrumented-nonstrict",
+        "glibc-instrumented-nonstrict-lam",
         "musl-nonstrict-lam"
       ],
       "tests": [

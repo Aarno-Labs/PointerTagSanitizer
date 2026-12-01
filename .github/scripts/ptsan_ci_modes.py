@@ -14,6 +14,22 @@ class Configuration:
 
 
 CONFIGURATIONS = {
+    "glibc-instrumented": Configuration(
+        "--config=ptsan-glibc-strict-shared-c.cfg",
+        "--config=ptsan-glibc-strict-shared.cfg",
+        strict=True, instrumented_glibc=True),
+    "glibc-instrumented-nonstrict": Configuration(
+        "--config=ptsan-glibc-nonstrict-shared-c.cfg",
+        "--config=ptsan-glibc-nonstrict-shared.cfg",
+        instrumented_glibc=True),
+    "glibc-instrumented-lam": Configuration(
+        "--config=ptsan-glibc-strict-lam-shared-c.cfg",
+        "--config=ptsan-glibc-strict-lam-shared.cfg",
+        strict=True, instrumented_glibc=True),
+    "glibc-instrumented-nonstrict-lam": Configuration(
+        "--config=ptsan-glibc-nonstrict-lam-shared-c.cfg",
+        "--config=ptsan-glibc-nonstrict-lam-shared.cfg",
+        instrumented_glibc=True),
     "glibc-instrumented-nonstrict-id32": Configuration(
         "--config=ptsan-glibc-id32-nonstrict-shared-c.cfg",
         "--config=ptsan-glibc-id32-nonstrict-shared.cfg",
@@ -48,17 +64,21 @@ BASELINES = ("plain-glibc", "plain-musl")
 BASE_MODES = ("glibc", "musl-nonstrict", "musl-strict")
 LAM_MODES = tuple(mode + "-lam" for mode in BASE_MODES)
 ID32_MODES = tuple(mode + "-id32" for mode in BASE_MODES)
-DEFAULT_MODES = BASE_MODES + LAM_MODES + ID32_MODES
-EXPERIMENTAL_MODES = ("glibc-instrumented-id32", "glibc-instrumented-nonstrict-id32")
-MODES = DEFAULT_MODES + EXPERIMENTAL_MODES
+GLIBC_SOFTWARE_MODES = ("glibc-instrumented", "glibc-instrumented-nonstrict")
+GLIBC_LAM_MODES = ("glibc-instrumented-lam", "glibc-instrumented-nonstrict-lam")
+GLIBC_ID32_MODES = ("glibc-instrumented-id32", "glibc-instrumented-nonstrict-id32")
+SOFTWARE_GROUP_MODES = BASE_MODES + GLIBC_SOFTWARE_MODES
+LAM_GROUP_MODES = LAM_MODES + GLIBC_LAM_MODES
+ID32_GROUP_MODES = ID32_MODES + GLIBC_ID32_MODES
+MODES = SOFTWARE_GROUP_MODES + LAM_GROUP_MODES + ID32_GROUP_MODES
 
 
 def selected_modes(group):
-    return {"software": BASE_MODES, "lam": LAM_MODES, "id32": ID32_MODES, "all": MODES,
-            "instrumented-glibc": EXPERIMENTAL_MODES}[group]
+    return {"software": SOFTWARE_GROUP_MODES, "lam": LAM_GROUP_MODES,
+            "id32": ID32_GROUP_MODES, "all": MODES}[group]
 
 
 def performance_baselines(group):
-    if group in ("glibc-stack-off", "instrumented-glibc"):
+    if group == "glibc-stack-off":
         return ("plain-glibc",)
     return BASELINES

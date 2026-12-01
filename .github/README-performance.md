@@ -4,28 +4,28 @@ The **PTSan CI** correctness workflow accepts a benchmark-suite selector:
 `all` (default), `multisource`, `spec`, or `fleetbench`. A focused run
 still runs the full default compiler/dependency build, but skips
 source setup, builds, and validation for the other benchmark suites. Fleetbench
-is available for the `software`, `id32`, and `instrumented-glibc` groups.
+is available for `software` and `id32`, including their instrumented-glibc modes.
 
-Select **group: instrumented-glibc** in either workflow to benchmark strict and
-non-strict shared ID32 glibc. Correctness also runs `check-ptsan-glibc`.
+Each of **software**, **lam**, and **id32** includes shared strict and
+non-strict instrumented glibc alongside system glibc and instrumented musl.
+Correctness also tests both static glibc modes for each encoding with
+`check-ptsan-glibc`. Performance measures only the shared modes.
 The runner needs Bison 3 or newer and a clean glibc 2.43 Git checkout at
 `/home/ptsan-ci/sources/glibc`.
 
 Dispatch **PTSan performance** on the branch being measured. Select `software`
-(default), `lam`, `id32`, `glibc-stack-off`, or `instrumented-glibc` to run one
-group. Select `all` to run all five groups sequentially, starting with
-`id32`. If a group fails, the remaining groups still run. Separately select
+(default), `lam`, `id32`, or `glibc-stack-off` to run one group. Select `all`
+to run all four groups sequentially, starting with `id32`. If a group fails,
+the remaining groups still run. Separately select
 the suite: `all` (default), `multisource`, `spec`, or `fleetbench`.
 The `software` group excludes LAM; the paper group explicitly includes both
-encodings. Selecting `all` groups with just Fleetbench runs `id32`, `software`, and
-`instrumented-glibc`.
+encodings. Selecting `all` groups with just Fleetbench runs `id32` and `software`.
 
 | Group | Configurations |
 |---|---|
-| software | plain-glibc, plain-musl, glibc, musl-nonstrict, musl-strict |
-| lam | plain-glibc, plain-musl, glibc-lam, musl-nonstrict-lam, musl-strict-lam |
-| id32 | plain-glibc, plain-musl, glibc-id32, musl-nonstrict-id32, musl-strict-id32 |
-| instrumented-glibc | plain-glibc, glibc-instrumented-id32, glibc-instrumented-nonstrict-id32 |
+| software | plain-glibc, plain-musl, glibc, musl-nonstrict, musl-strict, glibc-instrumented, glibc-instrumented-nonstrict |
+| lam | plain-glibc, plain-musl, glibc-lam, musl-nonstrict-lam, musl-strict-lam, glibc-instrumented-lam, glibc-instrumented-nonstrict-lam |
+| id32 | plain-glibc, plain-musl, glibc-id32, musl-nonstrict-id32, musl-strict-id32, glibc-instrumented-id32, glibc-instrumented-nonstrict-id32 |
 | glibc-stack-off | plain-glibc, glibc, glibc-lam; paper-style stack/arithmetic policy |
 
 All groups build fresh benchmark binaries. The **plain glibc baseline uses our
@@ -54,13 +54,15 @@ for compiler and dependency setup.
   supply paths, input sizes, and MultiSource's runtime-validation selection.
 - The compiler and instrumented dependencies use `PTSan.cmake`, Release with
   assertions, as in correctness CI. Every group runs `ninja` without named targets,
-  building all configured default targets. LAM groups additionally enable the LAM
-  dependency stacks and require the existing hardware/kernel probe to pass.
+  building all configured default targets. The `lam` group builds LAM variants
+  of both musl and glibc; `glibc-stack-off` builds its LAM dependencies. Both
+  groups require the existing hardware/kernel probe.
 - musl is pinned by tag `v1.2.6`; the clean LLVM test suite is `llvmorg-18.1.8`.
   Resolved revisions are recorded. No local miniFE modification is applied.
 - Representation is selected explicitly: ID16 software, 15-bit LAM, or ID32.
-  **Strong stack is enabled** in `software`, `lam`, and `id32`, in applications
-  and dependencies in both correctness and performance CI. `glibc-stack-off`
+  **Strong stack is enabled** in `software`, `lam`, and `id32`, including their
+  instrumented glibc modes, in applications and dependencies in correctness and
+  performance CI. `glibc-stack-off`
   selects `-ptsan-stack-temporal-safety=0` for applications.
 - Applications use abort-on-error, with **no `ptsan-runtime-validate`** at compile
   or link time. The normal runtime archive is selected. SPEC reoptimization and
@@ -69,9 +71,9 @@ for compiler and dependency setup.
   options. MultiSource keeps its correctness CI optimization policy.
 - Generic x86-64 ISA for MultiSource train and SPEC rate ref inputs, one copy.
   The two specrand workloads run as correctness checks but are not timed in the
-  aggregate. SPEC includes mixed C/Fortran `507.cactuBSSN_r` in all glibc
-  configurations only: 17 timed workloads plus two specrand checks for glibc,
-  16 plus two for musl. Its Fortran support sources use uninstrumented GNU
+  aggregate. SPEC includes mixed C/Fortran `507.cactuBSSN_r` for plain glibc
+  and the host-glibc PTSan modes; instrumented glibc and musl exclude it.
+  Its Fortran support sources use uninstrumented GNU
   Fortran; C/C++ use the selected Clang configuration. Other Fortran workloads
   are excluded. No SPEC reportable-score claims.
 
@@ -112,8 +114,9 @@ eight executables contain 17 benchmark cases. TCMalloc and other compression
 algorithms are not selected. Every expected case must run without a runtime
 diagnostic or Google Benchmark error; a successful empty filter is a failure.
 
-In strict ID16 (`musl-strict`), Proto, SwissMap, libc, Cord, and RPC are expected
-to exhaust the ID pool. Both workflows require exit code 1 and only the exact
+In strict ID16 (`musl-strict` and provisionally `glibc-instrumented`), Proto,
+SwissMap, libc, Cord, and RPC are expected to exhaust the ID pool. Both
+workflows require exit code 1 and only the exact
 `PTSan: ID space exhausted in strict mode` diagnostic for these families. All
 nine cases in those families are recorded as `out-of-ids` and excluded from
 ratios, including any timings produced before exhaustion; the remaining eight
@@ -192,9 +195,10 @@ revision and rebuilds C++ dependencies. Other differences to account for:
 
 ## Execution
 
-Each run clears `/home/ptsan-ci/builds/PointerTagSanitizer-private/performance-<group>`; the resulting
-builds remain until the next run of that group. Dependency builds use all allowed
-cores. All MultiSource/SPEC configurations share one GNU Make jobserver so long
+Each run clears `/home/ptsan-ci/builds/PointerTagSanitizer-private/performance-<group>`.
+Successful jobs remove their build after artifact upload; failed builds remain
+for investigation. Dependency builds use all allowed cores. All MultiSource/SPEC
+configurations share one GNU Make jobserver so long
 translation units overlap without independent per-tree CPU budgets. Expected
 CLAMR build failures do not stop other targets. A build scheduler timeout or
 cancellation aborts the pool and prevents measurement.
@@ -241,10 +245,11 @@ expects all 19 glibc checks and all 18 musl checks to pass. Cactus is marked
 “Not selected for this configuration” in comparisons involving musl; it is
 not counted as a failure or a missing measurement.
 
-For the full matrices, the GitHub summary leads with three comparisons: PTSan glibc / plain glibc,
-PTSan musl strict / plain musl, and PTSan musl non-strict / plain musl. The LAM
-job uses the corresponding LAM configurations. Other comparisons remain
-available below that table. `performance/summary.md`
+For the full matrices, the GitHub summary leads with five comparisons: PTSan
+system glibc / plain glibc, PTSan musl strict and non-strict / plain musl, and
+instrumented glibc strict and non-strict / plain glibc. The LAM and ID32 jobs
+use the corresponding encodings. Other comparisons remain available below that
+table. `performance/summary.md`
 contains expanded per-benchmark tables; `comparison.json` contains every ratio
 and exclusion; `measurements.json` combines the separate
 `measurements-multisource.json`, `measurements-spec.json`, and (for groups running Fleetbench)
@@ -257,7 +262,8 @@ interrupted suite makes the combined report incomplete.
   diagnostics. Ignore-errors never substitutes for successful validation.
 - Each runtime is the median across **all requested successful repetitions**.
 - Ratios are `instrumented / baseline`; overhead is `100 * (ratio - 1)`.
-- Each comparison is reported against **both plain glibc and plain musl**.
+- Standard groups report comparisons against **both plain glibc and plain
+  musl**. Instrumented glibc compares against plain system glibc only.
   Geometric means use the intersection passing in every repetition of that
   pair. Counts and exclusions are explicit; cohorts may differ between pairs.
 - Exclude a MultiSource/SPEC benchmark from a comparison if either configuration has **any

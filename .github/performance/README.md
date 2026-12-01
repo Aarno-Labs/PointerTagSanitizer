@@ -57,12 +57,12 @@ A focused run includes just the selected suite between the baseline and success 
 | H | Fleetbench included case count (when Fleetbench is selected) |
 | I | Overall report success (when Fleetbench is selected) |
 
-For `software`, rows 2–4 are glibc/plain-glibc, musl-strict/plain-musl, and
-musl-nonstrict/plain-musl. For `lam`, the same rows use the corresponding LAM
-configurations; `id32` uses the corresponding ID32 configurations. For `glibc-stack-off`, row 2 is glibc/plain-glibc and row 3 is
+For `software`, rows 2–6 compare glibc/plain-glibc, musl-strict/plain-musl,
+musl-nonstrict/plain-musl, and strict and non-strict instrumented glibc against
+plain-glibc. `lam` and `id32` use the corresponding encodings and pairings.
+For `glibc-stack-off`, row 2 is glibc/plain-glibc and row 3 is
 glibc-lam/plain-glibc; both instrumented variants have stack temporal safety off.
-The `instrumented-glibc` group compares strict and non-strict shared ID32 against
-plain glibc. Consult `summary.md` for the selected group.
+LAM runs MultiSource and SPEC; software and ID32 also run Fleetbench.
 
 ## How the numbers are calculated
 

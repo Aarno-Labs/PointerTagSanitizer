@@ -40,6 +40,7 @@ CASE_COUNT = sum(count for _, count in FAMILIES.values())
 EXHAUSTION = 'PTSan: ID space exhausted in strict mode'
 # Strict ID16 exhausts the ID pool in these families. Keep their pinned case
 # names so reports can exclude the whole family, including any partial timings.
+# The shared-glibc expectation is provisional; an unexpected pass still fails.
 ID16_EXHAUSTION_CASES = {
     'proto': ('BM_PROTO_Arena',),
     'swissmap': ('BM_SWISSMAP_InsertMiss<::absl::flat_hash_set, 64>/set_size:64/density:0',),
@@ -375,7 +376,8 @@ def run_mode(build, mode, destination, repetition=1, performance=False):
             print(f'Running Fleetbench {mode}/{family}, repetition {repetition}', flush=True)
             status = run(args, case / 'run.log', Path(str(exe) + '.runfiles/_main'), timeout=900)
             diagnostics = DIAGNOSTICS.findall((case / 'run.log').read_text(errors='replace'))
-            exhausted_cases = ID16_EXHAUSTION_CASES.get(family, ()) if mode == 'musl-strict' else ()
+            exhausted_cases = ID16_EXHAUSTION_CASES.get(family, ()) if mode in (
+                'musl-strict', 'glibc-instrumented') else ()
             if (exhausted_cases and status == 1
                     and {line.strip() for line in diagnostics} == {EXHAUSTION}):
                 for name in exhausted_cases:
@@ -405,7 +407,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('action', choices=('fetch', 'build', 'validate'))
     parser.add_argument('--performance', action='store_true')
-    parser.add_argument('--group', choices=('software', 'id32', 'instrumented-glibc'), default='software')
+    parser.add_argument('--group', choices=('software', 'id32'), default='software')
     parser.add_argument('--build-parallelism', type=int)
     parser.add_argument('--build-jobs', type=int)
     args = parser.parse_args()

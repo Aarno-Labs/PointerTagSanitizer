@@ -28,7 +28,7 @@ SUITES = ('multisource', 'spec', 'fleetbench')
 
 def suites(group):
     # Fleetbench's validated recipe currently covers software decoding only.
-    return SUITES if group in ('software', 'id32', 'instrumented-glibc') else SUITES[:2]
+    return SUITES if group in ('software', 'id32') else SUITES[:2]
 
 
 def load(name, filename):
@@ -479,11 +479,14 @@ def collect_measurements(results):
 
 
 def primary_pairs(group):
-    if group in ('glibc-stack-off', 'instrumented-glibc'):
+    if group == 'glibc-stack-off':
         return [(mode, 'plain-glibc') for mode in modes(group) if mode != 'plain-glibc']
     suffix = {'software': '', 'lam': '-lam', 'id32': '-id32'}[group]
-    return [(mode + suffix, baseline) for mode, baseline in (
+    standard = [(mode + suffix, baseline) for mode, baseline in (
         ('glibc', 'plain-glibc'), ('musl-strict', 'plain-musl'), ('musl-nonstrict', 'plain-musl'))]
+    instrumented = [mode for mode in selected_modes(group)
+                    if mode.startswith('glibc-instrumented')]
+    return standard + [(mode, 'plain-glibc') for mode in instrumented]
 
 
 def write_csv(path, header, rows):
@@ -629,7 +632,7 @@ def main():
     parser.add_argument('action', nargs='?', choices=['build', 'run', 'report'])
     parser.add_argument('--suite', choices=('all', *SUITES), default='all',
                         help='suite to build or run')
-    parser.add_argument('--group', choices=['software', 'lam', 'id32', 'glibc-stack-off', 'instrumented-glibc'],
+    parser.add_argument('--group', choices=['software', 'lam', 'id32', 'glibc-stack-off'],
                         default='software')
     parser.add_argument('--build-worker', type=Path)
     parser.add_argument('--repetitions', type=int, default=3)
