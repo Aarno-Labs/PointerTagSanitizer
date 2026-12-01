@@ -855,6 +855,26 @@ prepareSocketFilterProgram(const struct sock_fprog *program) {
   return shadow;
 }
 
+static u64 decodePrctlMMAddress(u64 address) {
+  return (u64)(uptr)clear_id((void *)(uptr)address);
+}
+
+static void decodePrctlMMMapAddresses(struct prctl_mm_map &map) {
+  // These integer-typed fields carry userspace addresses. The kernel records
+  // them as mm metadata but does not access the corresponding ranges here.
+  map.start_code = decodePrctlMMAddress(map.start_code);
+  map.end_code = decodePrctlMMAddress(map.end_code);
+  map.start_data = decodePrctlMMAddress(map.start_data);
+  map.end_data = decodePrctlMMAddress(map.end_data);
+  map.start_brk = decodePrctlMMAddress(map.start_brk);
+  map.brk = decodePrctlMMAddress(map.brk);
+  map.start_stack = decodePrctlMMAddress(map.start_stack);
+  map.arg_start = decodePrctlMMAddress(map.arg_start);
+  map.arg_end = decodePrctlMMAddress(map.arg_end);
+  map.env_start = decodePrctlMMAddress(map.env_start);
+  map.env_end = decodePrctlMMAddress(map.env_end);
+}
+
 // prctl's operation determines whether its remaining arguments are scalars or
 // pointers. Keep a closed list so newly added Linux operations cannot silently
 // bypass pointer handling.
@@ -918,6 +938,57 @@ static sptr SYSCALL_HANDLER(prctl)(const SyscallExecutor &executor,
     *output = set_id(*output, thread->ClearChildTidID);
     return result;
   }
+  case PR_SET_MM:
+    switch (argument2) {
+    case PR_SET_MM_START_CODE:
+    case PR_SET_MM_END_CODE:
+    case PR_SET_MM_START_DATA:
+    case PR_SET_MM_END_DATA:
+    case PR_SET_MM_START_STACK:
+    case PR_SET_MM_START_BRK:
+    case PR_SET_MM_BRK:
+    case PR_SET_MM_ARG_START:
+    case PR_SET_MM_ARG_END:
+    case PR_SET_MM_ENV_START:
+    case PR_SET_MM_ENV_END:
+      if (argument4 == 0 && argument5 == 0) {
+        argument3 = (unsigned long)clear_id((void *)argument3);
+      }
+      break;
+    case PR_SET_MM_AUXV:
+      if (argument5 == 0) {
+        argument3 = (unsigned long)checkAndStrip(
+            (void *)argument3, argument4, /*optional=*/argument4 == 0);
+      }
+      break;
+    case PR_SET_MM_EXE_FILE:
+      break;
+    case PR_SET_MM_MAP_SIZE:
+      if (argument5 == 0) {
+        argument3 = (unsigned long)checkAndStrip(
+            (unsigned int *)argument3, sizeof(unsigned int));
+      }
+      break;
+    case PR_SET_MM_MAP: {
+      if (argument5 != 0 || argument4 != sizeof(struct prctl_mm_map)) {
+        break;
+      }
+      const auto *source = checkAndStrip(
+          (const struct prctl_mm_map *)argument3,
+          sizeof(struct prctl_mm_map));
+      struct prctl_mm_map shadow = *source;
+      decodePrctlMMMapAddresses(shadow);
+      if (shadow.auxv_size != 0 && shadow.auxv != nullptr) {
+        shadow.auxv = checkAndStrip(shadow.auxv, shadow.auxv_size);
+      }
+      return executor(SYS_prctl, (sptr)operation, (sptr)argument2,
+                      (sptr)&shadow, (sptr)argument4, (sptr)argument5, 0);
+    }
+    default:
+      Report("PTSan does not support PR_SET_MM operation %lu\n", argument2);
+      internal__exit(1);
+    }
+    break;
   case PR_SET_SYSCALL_USER_DISPATCH:
     if (argument2 != PR_SYS_DISPATCH_OFF) {
       argument5 = (unsigned long)checkAndStrip(

@@ -9,29 +9,40 @@
 // RUN:   -mllvm -ptsan-abort-on-error -o %t %s
 // RUN: %run %t good
 // RUN: %run %t tid
+// RUN: %run %t mm-libc
+// RUN: %run %t mm-syscall
 // RUN: for api in libc syscall; do \
-// RUN:   for layout in int name auxv cookie shadow cfi tid dispatch; do \
+// RUN:   for layout in int name auxv cookie shadow cfi tid dispatch \
+// RUN:       mmsize mmauxv mmmap mmmapauxv; do \
 // RUN:     not %run %t bad-$api-$layout 2>&1 | \
 // RUN:       FileCheck --check-prefix=BAD %s || exit 1; \
 // RUN:   done; \
 // RUN:   not %run %t unknown-$api 2>&1 | \
 // RUN:     FileCheck --check-prefix=UNKNOWN %s || exit 1; \
+// RUN:   not %run %t unknown-mm-$api 2>&1 | \
+// RUN:     FileCheck --check-prefix=UNKNOWN-MM %s || exit 1; \
 // RUN: done
 // RUN: %clang_ptsan_id32 -O2 -Wall -Wextra -Werror \
 // RUN:   -mllvm -ptsan-abort-on-error -o %t.id32 %s
 // RUN: %run %t.id32 good
 // RUN: %run %t.id32 tid
+// RUN: %run %t.id32 mm-libc
+// RUN: %run %t.id32 mm-syscall
 // RUN: for api in libc syscall; do \
-// RUN:   for layout in int name auxv cookie shadow cfi tid dispatch; do \
+// RUN:   for layout in int name auxv cookie shadow cfi tid dispatch \
+// RUN:       mmsize mmauxv mmmap mmmapauxv; do \
 // RUN:     not %run %t.id32 bad-$api-$layout 2>&1 | \
 // RUN:       FileCheck --check-prefix=BAD %s || exit 1; \
 // RUN:   done; \
 // RUN:   not %run %t.id32 unknown-$api 2>&1 | \
 // RUN:     FileCheck --check-prefix=UNKNOWN %s || exit 1; \
+// RUN:   not %run %t.id32 unknown-mm-$api 2>&1 | \
+// RUN:     FileCheck --check-prefix=UNKNOWN-MM %s || exit 1; \
 // RUN: done
 //
 // BAD: Found bad
 // UNKNOWN: PTSan does not support prctl operation
+// UNKNOWN-MM: PTSan does not support PR_SET_MM operation
 
 #define _GNU_SOURCE
 
@@ -154,6 +165,20 @@ static int test_good_api(int raw) {
                    PR_RSEQ_SLICE_EXTENSION_GET, 0, 0, 0);
   (void)call_prctl(raw, PR_SET_CFI, PR_CFI_BRANCH_LANDING_PADS, 0, 0, 0);
 
+  static const unsigned long mm_address_operations[] = {
+      PR_SET_MM_START_CODE,  PR_SET_MM_END_CODE,  PR_SET_MM_START_DATA,
+      PR_SET_MM_END_DATA,    PR_SET_MM_START_STACK,
+      PR_SET_MM_START_BRK,   PR_SET_MM_BRK,       PR_SET_MM_ARG_START,
+      PR_SET_MM_ARG_END,     PR_SET_MM_ENV_START, PR_SET_MM_ENV_END,
+  };
+  for (size_t index = 0;
+       index != sizeof(mm_address_operations) / sizeof(*mm_address_operations);
+       ++index) {
+    (void)call_prctl(raw, PR_SET_MM, mm_address_operations[index], 0, 0, 0);
+  }
+  (void)call_prctl(raw, PR_SET_MM, PR_SET_MM_EXE_FILE, (unsigned long)-1, 0,
+                   0);
+
   char dispatch_selector = SYSCALL_DISPATCH_FILTER_ALLOW;
   errno = 0;
   long dispatch = call_prctl(raw, PR_SET_SYSCALL_USER_DISPATCH,
@@ -208,6 +233,46 @@ static int test_tid(void) {
   return 0;
 }
 
+static int test_mm(int raw) {
+  unsigned int map_size = 0;
+  errno = 0;
+  if (call_prctl(raw, PR_SET_MM, PR_SET_MM_MAP_SIZE,
+                 (unsigned long)&map_size, 0, 0) != 0) {
+    return errno == EINVAL ? 0 : 1;
+  }
+  if (map_size != sizeof(struct prctl_mm_map)) {
+    return 2;
+  }
+
+  unsigned char *addresses = malloc(64);
+  if (!addresses) {
+    return 3;
+  }
+  uint64_t auxiliary[2] = {0, 0};
+  struct prctl_mm_map map;
+  memset(&map, 0, sizeof(map));
+  map.start_code = (uintptr_t)(addresses + 0);
+  map.end_code = (uintptr_t)(addresses + 1);
+  map.start_data = (uintptr_t)(addresses + 2);
+  map.end_data = (uintptr_t)(addresses + 3);
+  map.start_brk = (uintptr_t)(addresses + 4);
+  map.brk = (uintptr_t)(addresses + 5);
+  map.start_stack = (uintptr_t)(addresses + 6);
+  map.arg_start = (uintptr_t)(addresses + 7);
+  map.arg_end = (uintptr_t)(addresses + 8);
+  map.env_start = (uintptr_t)(addresses + 9);
+  map.env_end = (uintptr_t)(addresses + 10);
+  map.auxv = (void *)auxiliary;
+  map.auxv_size = sizeof(auxiliary);
+  map.exe_fd = (uint32_t)-1;
+
+  if (call_prctl(raw, PR_SET_MM, PR_SET_MM_MAP, (unsigned long)&map,
+                 sizeof(map), 0) != 0) {
+    return 4;
+  }
+  return 0;
+}
+
 static int test_bad(int raw, const char *layout) {
   int operation;
   unsigned long argument2 = 0;
@@ -215,6 +280,23 @@ static int test_bad(int raw, const char *layout) {
   unsigned long argument4 = 0;
   unsigned long argument5 = 0;
   size_t size;
+
+  if (!strcmp(layout, "mmmapauxv")) {
+    const size_t auxiliary_size = sizeof(uint64_t);
+    void *allocation = malloc(auxiliary_size - 1);
+    if (!allocation) {
+      return 1;
+    }
+    struct prctl_mm_map map;
+    memset(&map, 0, sizeof(map));
+    map.auxv = allocation;
+    map.auxv_size = auxiliary_size;
+    map.exe_fd = (uint32_t)-1;
+    (void)call_prctl(raw, PR_SET_MM, PR_SET_MM_MAP, (unsigned long)&map,
+                     sizeof(map), 0);
+    free(allocation);
+    return 0;
+  }
 
   if (!strcmp(layout, "int")) {
     operation = PR_GET_PDEATHSIG;
@@ -244,6 +326,20 @@ static int test_bad(int raw, const char *layout) {
     operation = PR_SET_SYSCALL_USER_DISPATCH;
     size = sizeof(char);
     argument2 = PR_SYS_DISPATCH_EXCLUSIVE_ON;
+  } else if (!strcmp(layout, "mmsize")) {
+    operation = PR_SET_MM;
+    size = sizeof(unsigned int);
+    argument2 = PR_SET_MM_MAP_SIZE;
+  } else if (!strcmp(layout, "mmauxv")) {
+    operation = PR_SET_MM;
+    size = sizeof(uint64_t);
+    argument2 = PR_SET_MM_AUXV;
+    argument4 = size;
+  } else if (!strcmp(layout, "mmmap")) {
+    operation = PR_SET_MM;
+    size = sizeof(struct prctl_mm_map);
+    argument2 = PR_SET_MM_MAP;
+    argument4 = size;
   } else {
     return 2;
   }
@@ -259,6 +355,8 @@ static int test_bad(int raw, const char *layout) {
     argument3 = (unsigned long)buffer;
   } else if (!strcmp(layout, "dispatch")) {
     argument5 = (unsigned long)buffer;
+  } else if (!strncmp(layout, "mm", 2)) {
+    argument3 = (unsigned long)buffer;
   } else {
     argument2 = (unsigned long)buffer;
   }
@@ -269,6 +367,11 @@ static int test_bad(int raw, const char *layout) {
 
 static int test_unknown(int raw) {
   (void)call_prctl(raw, TestUnknownOperation, 0, 0, 0, 0);
+  return 0;
+}
+
+static int test_unknown_mm(int raw) {
+  (void)call_prctl(raw, PR_SET_MM, TestUnknownOperation, 0, 0, 0);
   return 0;
 }
 
@@ -284,9 +387,15 @@ int main(int argc, char **argv) {
   }
 
   const int raw = strstr(argv[1], "syscall") != NULL;
+  if (!strncmp(argv[1], "mm-", 3)) {
+    _exit(test_mm(raw));
+  }
   if (!strncmp(argv[1], "bad-", 4)) {
     const char *layout = strrchr(argv[1], '-');
     return layout ? test_bad(raw, layout + 1) : 2;
+  }
+  if (!strncmp(argv[1], "unknown-mm-", 11)) {
+    return test_unknown_mm(raw);
   }
   if (!strncmp(argv[1], "unknown-", 8)) {
     return test_unknown(raw);
