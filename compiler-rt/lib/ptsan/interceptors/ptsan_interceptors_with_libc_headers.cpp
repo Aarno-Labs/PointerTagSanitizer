@@ -169,6 +169,7 @@ struct LibcSyscallExecutor final : SyscallExecutor {
 };
 
 using FcntlFunction = int (*)(int, int, ...);
+using IoctlFunction = int (*)(int, unsigned long, ...);
 
 struct LibcFcntlExecutor final : SyscallExecutor {
   explicit LibcFcntlExecutor(FcntlFunction function) : function(function) {}
@@ -186,6 +187,20 @@ struct LibcFcntlExecutor final : SyscallExecutor {
   mutable int error = 0;
 };
 
+struct LibcIoctlExecutor final : SyscallExecutor {
+  explicit LibcIoctlExecutor(IoctlFunction function) : function(function) {}
+
+  sptr operator()(sptr number, sptr fd, sptr request, sptr argument, sptr,
+                  sptr, sptr) const override {
+    CHECK_EQ(number, SYS_ioctl);
+    const int result =
+        function((int)fd, (unsigned long)request, (void *)argument);
+    return result == -1 ? -errno : result;
+  }
+
+  IoctlFunction function;
+};
+
 static int interceptFcntl(FcntlFunction function, int fd, int command,
                           uptr argument) {
   ENSURE_PTSAN_INITED();
@@ -199,6 +214,24 @@ static int interceptFcntl(FcntlFunction function, int fd, int command,
   // recorded by libc instead of interpreting negative results as raw errors.
   if (result == -1 && executor.error != 0) {
     errno = executor.error;
+    return -1;
+  }
+  errno = saved_errno;
+  return (int)result;
+}
+
+static int interceptIoctl(IoctlFunction function, int fd,
+                          unsigned long request, uptr argument) {
+  ENSURE_PTSAN_INITED();
+  InLibcGuard _ig;
+
+  const int saved_errno = errno;
+  LibcIoctlExecutor executor(function);
+  const sptr result = dispatchSyscall(executor, SYS_ioctl, (sptr)fd,
+                                      (sptr)request, (sptr)argument, 0, 0, 0);
+  int error;
+  if (internal_iserror((uptr)result, &error)) {
+    errno = error;
     return -1;
   }
   errno = saved_errno;
@@ -3164,33 +3197,14 @@ INTERCEPTOR(SIZE_T, malloc_usable_size, void* ptr) {
   return out;
 }
 
-INTERCEPTOR(int, ioctl, int fd, unsigned long op, ...) {
-  auto do_fn = [](int fd, unsigned long op, va_list ap) -> int {
-    switch (op) {
-      case FIONBIO:
-      case FIOASYNC:
-      case FIONREAD: {
-        int *argp = va_arg(ap, int *);
-        argp = clear_id(argp);
-        return REAL(ioctl)(fd, op, argp);
-      }
-
-      default: {
-        Printf("ERROR: PTSAN: Handle ioctl %lu\n", op);
-        Die();
-      }
-    }
-  };
-
-  ENSURE_PTSAN_INITED();
-  InLibcGuard _ig;
-
-  va_list ap;
-  va_start(ap, op);
-  int out = do_fn(fd, op, ap);
-  va_end(ap);
-
-  return out;
+INTERCEPTOR(int, ioctl, int fd, unsigned long request, ...) {
+  // The libc wrappers consume one void * vararg for every request. On PTSan's
+  // supported ABIs this also covers requests with no third argument.
+  va_list arguments;
+  va_start(arguments, request);
+  void *argument = va_arg(arguments, void *);
+  va_end(arguments);
+  return interceptIoctl(REAL(ioctl), fd, request, (uptr)argument);
 }
 
 

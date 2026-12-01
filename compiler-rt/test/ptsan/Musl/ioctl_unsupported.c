@@ -3,12 +3,14 @@
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
-// Unlisted ioctl requests fail closed until their argument layouts are
-// explicitly modeled.
+// Only explicitly modeled ioctl requests may reach the kernel.
 //
-// XFAIL: *
-// RUN: %ptsan_musl_strict -Wall -Wextra -Werror -o %t %s
-// RUN: %run %t
+// RUN: %ptsan_musl_strict -Wall -Wextra -Werror -o %t.id16 %s
+// RUN: not %run %t.id16 2>&1 | FileCheck %s
+// RUN: %ptsan_musl_id32_strict -Wall -Wextra -Werror -o %t.id32 %s
+// RUN: not %run %t.id32 2>&1 | FileCheck %s
+//
+// CHECK: PTSan does not support ioctl request
 
 #include <sys/ioctl.h>
 
