@@ -429,6 +429,12 @@ void PTSanDiscoverer::IRStripFn(CallBase &CB) {
     return;
   }
 
+  // The instrumented C++ ABI consumes tagged guard pointers.
+  if (Callee->getName() == "__cxa_guard_abort" &&
+      DS.Libc != InstrumentedLibc::None) {
+    return;
+  }
+
   DBG(errs() << "Found " << Callee->getName() << ". Stripping ID\n");
   for (unsigned i = 0; i < CB.arg_size(); i++) {
     if (CB.getOperand(i)->getType()->isPtrOrPtrVectorTy() ||
