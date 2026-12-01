@@ -41,6 +41,7 @@
 #include <getopt.h>
 #include <sys/ioctl.h>
 #include <sys/klog.h>
+#include <sys/msg.h>
 #include <sys/mman.h>
 #include <sys/shm.h>
 #include <sys/stat.h>
@@ -1647,6 +1648,24 @@ INTERCEPTOR(int, klogctl, int action, char *buffer, int length) {
   LibcSyscallExecutor executor;
   const sptr result = dispatchSyscall(executor, SYS_syslog, (sptr)action,
                                       (sptr)buffer, (sptr)length, 0, 0, 0);
+  int error;
+  if (internal_iserror((uptr)result, &error)) {
+    errno = error;
+    return -1;
+  }
+  errno = saved_errno;
+  return (int)result;
+}
+
+INTERCEPTOR(int, msgctl, int queue_id, int command,
+            struct msqid_ds *buffer) {
+  ENSURE_PTSAN_INITED();
+  InLibcGuard _ig;
+
+  const int saved_errno = errno;
+  LibcSyscallExecutor executor;
+  const sptr result = dispatchSyscall(executor, SYS_msgctl, (sptr)queue_id,
+                                      (sptr)command, (sptr)buffer, 0, 0, 0);
   int error;
   if (internal_iserror((uptr)result, &error)) {
     errno = error;
@@ -4006,6 +4025,7 @@ void __ptsan::InitializeLibCHeaderInterceptors() {
   INTERCEPT_FUNCTION(fcntl64);
 #endif
   INTERCEPT_FUNCTION(klogctl);
+  INTERCEPT_FUNCTION(msgctl);
   INTERCEPT_FUNCTION(getsockopt);
   INTERCEPT_FUNCTION(setsockopt);
   INTERCEPT_FUNCTION(timer_settime);

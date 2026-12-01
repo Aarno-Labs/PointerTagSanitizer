@@ -1564,8 +1564,8 @@ static sptr SYSCALL_HANDLER(syslog)(const SyscallExecutor &executor, int action,
 }
 
 // The command selects which fixed-size public structure the kernel accesses,
-// or whether it ignores the buffer. Musl adds Linux's IPC_64 flag before the
-// syscall, so ignore that flag when selecting the structure.
+// or whether it ignores the buffer. Legacy and compat IPC ABIs may add Linux's
+// IPC_64 flag, so ignore that flag when selecting the structure.
 static constexpr int LinuxIpc64Flag = 0x100;
 
 static sptr SYSCALL_HANDLER(msgctl)(const SyscallExecutor &executor,
@@ -1587,10 +1587,10 @@ static sptr SYSCALL_HANDLER(msgctl)(const SyscallExecutor &executor,
     break;
   }
   case IPC_RMID:
-    buffer = clear_id(buffer);
     break;
   default:
-    UNREACHABLE("unsupported msgctl operation");
+    Report("PTSan does not support msgctl operation %d\n", operation);
+    internal__exit(1);
   }
 
   const sptr result = executor(SYS_msgctl, (sptr)queue_id, (sptr)command,
