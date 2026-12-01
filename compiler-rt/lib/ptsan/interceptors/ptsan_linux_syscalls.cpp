@@ -54,6 +54,7 @@
 
 #include <linux/ethtool.h>
 #include <linux/filter.h>
+#include <linux/fs.h>
 #include <linux/futex.h>
 #include <linux/if_vlan.h>
 #include <linux/net_tstamp.h>
@@ -1456,6 +1457,41 @@ static_assert(__builtin_offsetof(KernelTermios2, ospeed) == 40);
 static sptr SYSCALL_HANDLER(ioctl)(const SyscallExecutor &executor, int fd,
                                    unsigned request, unsigned long argument) {
   switch (request) {
+  case FIGETBSZ:
+  case FS_IOC_GETFLAGS:
+  case FS_IOC_SETFLAGS:
+  case FS_IOC_GETVERSION:
+  case FS_IOC_SETVERSION: {
+    // Linux's FIGETBSZ and filesystem flags/version handlers access an int,
+    // even though the flags/version request numbers encode a long.
+    argument = (unsigned long)checkAndStrip((int *)argument, sizeof(int));
+    break;
+  }
+  case FS_IOC_FSGETXATTR:
+  case FS_IOC_FSSETXATTR: {
+    argument = (unsigned long)checkAndStrip((struct fsxattr *)argument,
+                                            sizeof(struct fsxattr));
+    break;
+  }
+  case FS_IOC_GETFSLABEL:
+  case FS_IOC_SETFSLABEL: {
+    argument = (unsigned long)checkAndStrip((void *)argument, FSLABEL_MAX);
+    break;
+  }
+  case FITRIM: {
+    argument = (unsigned long)checkAndStrip((struct fstrim_range *)argument,
+                                            sizeof(struct fstrim_range));
+    break;
+  }
+  case FICLONERANGE: {
+    argument =
+        (unsigned long)checkAndStrip((struct file_clone_range *)argument,
+                                     sizeof(struct file_clone_range));
+    break;
+  }
+  case FICLONE:
+    // Linux fs/ioctl.c interprets the third argument as the source fd itself.
+    break;
   case TCGETS:
   case TCSETS:
   case TCSETSW:
