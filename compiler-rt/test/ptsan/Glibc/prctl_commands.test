@@ -1,0 +1,12 @@
+# REQUIRES: glibc-static
+# RUN: %glibc_cc %S/../prctl_commands.c -o %t
+# RUN: %run %t good
+# RUN: %run %t tid
+# RUN: /bin/sh -c 'for api in libc syscall; do \
+# RUN:   for layout in int name auxv cookie shadow cfi tid dispatch; do \
+# RUN:     not %run %t bad-$api-$layout 2>&1 | \
+# RUN:       FileCheck --check-prefix=BAD %S/../prctl_commands.c || exit 1; \
+# RUN:   done; \
+# RUN:   not %run %t unknown-$api 2>&1 | \
+# RUN:     FileCheck --check-prefix=UNKNOWN %S/../prctl_commands.c || exit 1; \
+# RUN: done'

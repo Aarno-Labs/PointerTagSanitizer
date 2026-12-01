@@ -12,6 +12,9 @@
 // RUN: %run %t syscall-fork
 // RUN: %run %t clone-child-tid
 // RUN: not %run %t bad-child-tid 2>&1 | FileCheck %s
+// RUN: %ptsan_musl_id32_strict -Wall -Wextra -Werror -o %t.id32 %s
+// RUN: %run %t.id32 clone-child-tid
+// RUN: not %run %t.id32 bad-child-tid 2>&1 | FileCheck %s
 // CHECK: Found bad
 
 #define _GNU_SOURCE
@@ -20,6 +23,7 @@
 #include <sched.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/prctl.h>
 #include <sys/syscall.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -77,8 +81,15 @@ int main(int argc, char **argv) {
     pid_t pid = syscall(SYS_clone, flags, 0L, 0L, 0L, tid, 0x1234UL);
 #endif
     // The kernel writes only the child's copy, before returning from clone.
-    if (pid == 0 && child_tid != syscall(SYS_gettid))
-      _exit(5);
+    if (pid == 0) {
+      int *returned_tid = NULL;
+      if (child_tid != syscall(SYS_gettid) ||
+          syscall(SYS_prctl, PR_GET_TID_ADDRESS, &returned_tid, 0L, 0L, 0L,
+                  0L) != 0 ||
+          returned_tid != tid) {
+        _exit(5);
+      }
+    }
     if (pid > 0 && child_tid != -1)
       return 6;
     return waitForExecChild(pid, argv[0]);

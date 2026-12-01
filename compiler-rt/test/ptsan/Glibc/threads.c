@@ -16,6 +16,7 @@
 #include <sched.h>
 #include <stdint.h>
 #include <stdlib.h>
+#include <sys/prctl.h>
 #include <sys/syscall.h>
 #include <unistd.h>
 
@@ -71,6 +72,11 @@ static int from_thread_arena(void *pointer) {
 static void *worker(void *arg) {
   struct state *state = arg;
   int local = 23;
+  int *clear_child_tid = NULL;
+  assert(prctl(PR_GET_TID_ADDRESS, &clear_child_tid, 0UL, 0UL, 0UL) == 0);
+  assert(get_id(clear_child_tid));
+  volatile int clear_child_tid_value = *clear_child_tid;
+  (void)clear_child_tid_value;
   if (state->mode == 'a') {
     void *blocks[64];
     for (int i = 0; i < 64; ++i) {

@@ -1542,6 +1542,11 @@ INTERCEPTOR(SSIZE_T, getdelim, char **lineptr, SIZE_T *n, int delim, void *strea
 #undef SANITIZER_INTERCEPT_SHMCTL
 #define SANITIZER_INTERCEPT_SHMCTL 0
 
+// The PTSan-specific prctl interceptor routes public libc calls through the
+// same operation classification and pointer checks as raw syscalls.
+#undef SANITIZER_INTERCEPT_PRCTL
+#define SANITIZER_INTERCEPT_PRCTL 0
+
 #include "ptsan_common_interceptors.inc"
 
 // Now we put REAL back or INTERCEPT_FUNCTION will explode

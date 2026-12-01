@@ -10,12 +10,16 @@
 //
 // RUN: %ptsan_musl_strict -pthread -o %t %s
 // RUN: %run %t
+// RUN: %ptsan_musl_id32_strict -pthread -o %t.id32 %s
+// RUN: %run %t.id32
 
 #define _GNU_SOURCE
 
+#include "../Inputs/ptsan_test_interface.h"
 #include <pthread.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/prctl.h>
 
 struct thread_state {
   pthread_mutex_t mutex;
@@ -24,7 +28,22 @@ struct thread_state {
   int worker_can_exit;
 };
 
+static int check_clear_child_tid(void) {
+  int *clear_child_tid = NULL;
+  if (prctl(PR_GET_TID_ADDRESS, &clear_child_tid, 0UL, 0UL, 0UL) != 0 ||
+      !get_id(clear_child_tid)) {
+    return 1;
+  }
+  volatile int clear_child_tid_value = *clear_child_tid;
+  (void)clear_child_tid_value;
+  return 0;
+}
+
 static void *worker(void *argument) {
+  if (check_clear_child_tid() != 0) {
+    return (void *)11;
+  }
+
   struct thread_state *state = (struct thread_state *)argument;
   if (pthread_mutex_lock(&state->mutex) != 0) {
     return (void *)1;
@@ -50,6 +69,10 @@ static void *worker(void *argument) {
 }
 
 int main(void) {
+  if (check_clear_child_tid() != 0) {
+    return 1;
+  }
+
   struct thread_state state;
   memset(&state, 0, sizeof(struct thread_state));
   if (pthread_mutex_init(&state.mutex, NULL) != 0) {

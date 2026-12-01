@@ -149,6 +149,37 @@
 #define PR_RISCV_V_SET_CONTROL 69
 #define PR_RISCV_V_GET_CONTROL 70
 #endif
+#ifndef PR_RISCV_SET_ICACHE_FLUSH_CTX
+#define PR_RISCV_SET_ICACHE_FLUSH_CTX 71
+#endif
+#ifndef PR_PPC_GET_DEXCR
+#define PR_PPC_GET_DEXCR 72
+#define PR_PPC_SET_DEXCR 73
+#endif
+#ifndef PR_GET_SHADOW_STACK_STATUS
+#define PR_GET_SHADOW_STACK_STATUS 74
+#define PR_SET_SHADOW_STACK_STATUS 75
+#define PR_LOCK_SHADOW_STACK_STATUS 76
+#endif
+#ifndef PR_TIMER_CREATE_RESTORE_IDS
+#define PR_TIMER_CREATE_RESTORE_IDS 77
+#endif
+#ifndef PR_FUTEX_HASH
+#define PR_FUTEX_HASH 78
+#endif
+#ifndef PR_RSEQ_SLICE_EXTENSION
+#define PR_RSEQ_SLICE_EXTENSION 79
+#endif
+#ifndef PR_GET_CFI
+#define PR_GET_CFI 80
+#define PR_SET_CFI 81
+#endif
+#ifndef PR_SET_SYSCALL_USER_DISPATCH
+#define PR_SET_SYSCALL_USER_DISPATCH 59
+#endif
+#ifndef PR_SYS_DISPATCH_OFF
+#define PR_SYS_DISPATCH_OFF 0
+#endif
 
 #ifndef SO_INCOMING_CPU
 #define SO_INCOMING_CPU 49
@@ -749,8 +780,15 @@ static sptr SYSCALL_HANDLER(clone)(const SyscallExecutor &executor,
 #endif
   if (a == (CLONE_CHILD_SETTID | CLONE_CHILD_CLEARTID | SIGCHLD) && b == 0 &&
       c == 0 && tls == 0) {
-    child_tid = (sptr)checkAndStrip((int *)child_tid, sizeof(int));
-    return executor(SYS_clone, a, b, c, d, e, f);
+    int *tagged_child_tid = (int *)child_tid;
+    int *raw_child_tid = checkAndStrip(tagged_child_tid, sizeof(int));
+    child_tid = (sptr)raw_child_tid;
+    const sptr result = executor(SYS_clone, a, b, c, d, e, f);
+    if (result == 0) {
+      PTSanThread *thread = GetCurrentThread();
+      thread->ClearChildTidID = get_id(tagged_child_tid);
+    }
+    return result;
   }
   Report("PTSan does not support raw clone process creation\n");
   internal__exit(1);
@@ -855,6 +893,37 @@ static sptr SYSCALL_HANDLER(prctl)(const SyscallExecutor &executor,
     argument2 = (unsigned long)output;
     break;
   }
+  case PR_GET_SHADOW_STACK_STATUS: {
+    auto *status = checkAndStrip((unsigned long *)argument2,
+                                 sizeof(unsigned long));
+    argument2 = (unsigned long)status;
+    break;
+  }
+  case PR_GET_CFI: {
+    auto *status = checkAndStrip((unsigned long *)argument3,
+                                 sizeof(unsigned long));
+    argument3 = (unsigned long)status;
+    break;
+  }
+  case PR_GET_TID_ADDRESS: {
+    int **output = checkAndStrip((int **)argument2, sizeof(int *));
+    const sptr result = executor(SYS_prctl, (sptr)operation, (sptr)output,
+                                 (sptr)argument3, (sptr)argument4,
+                                 (sptr)argument5, 0);
+    if (internal_iserror((uptr)result)) {
+      return result;
+    }
+
+    PTSanThread *thread = GetCurrentThread();
+    *output = set_id(*output, thread->ClearChildTidID);
+    return result;
+  }
+  case PR_SET_SYSCALL_USER_DISPATCH:
+    if (argument2 != PR_SYS_DISPATCH_OFF) {
+      argument5 = (unsigned long)checkAndStrip(
+          (char *)argument5, sizeof(char), /*optional=*/true);
+    }
+    break;
   case PR_SCHED_CORE:
     if (argument2 == PR_SCHED_CORE_GET) {
       auto *cookie = checkAndStrip((u64 *)argument5, sizeof(u64));
@@ -939,6 +1008,15 @@ static sptr SYSCALL_HANDLER(prctl)(const SyscallExecutor &executor,
   case PR_GET_MEMORY_MERGE:
   case PR_RISCV_V_SET_CONTROL:
   case PR_RISCV_V_GET_CONTROL:
+  case PR_RISCV_SET_ICACHE_FLUSH_CTX:
+  case PR_PPC_GET_DEXCR:
+  case PR_PPC_SET_DEXCR:
+  case PR_SET_SHADOW_STACK_STATUS:
+  case PR_LOCK_SHADOW_STACK_STATUS:
+  case PR_TIMER_CREATE_RESTORE_IDS:
+  case PR_FUTEX_HASH:
+  case PR_RSEQ_SLICE_EXTENSION:
+  case PR_SET_CFI:
     break;
   default:
     Report("PTSan does not support prctl operation %d\n", operation);
@@ -1193,11 +1271,16 @@ static sptr SYSCALL_HANDLER(futex)(const SyscallExecutor &executor,
 
 static sptr SYSCALL_HANDLER(set_tid_address)(const SyscallExecutor &executor,
                                              int *tid_address) {
-  // The kernel retains this address and clears it at thread exit. Musl keeps
-  // the integer live for that entire interval.
-  tid_address = checkAndStrip(tid_address, sizeof(int));
+  // The kernel retains the decoded address and clears it at thread exit.
+  // Record its ID so PR_GET_TID_ADDRESS can restore the pointer representation.
+  int *tagged_tid_address = tid_address;
+  tid_address = checkAndStrip(tid_address, sizeof(int), /*optional=*/true);
   const sptr result =
       executor(SYS_set_tid_address, (sptr)tid_address, 0, 0, 0, 0, 0);
+  if (!internal_iserror((uptr)result)) {
+    PTSanThread *thread = GetCurrentThread();
+    thread->ClearChildTidID = get_id(tagged_tid_address);
+  }
   return result;
 }
 

@@ -1694,6 +1694,29 @@ INTERCEPTOR(int, shmctl, int shared_memory_id, int command,
   return (int)result;
 }
 
+// Linux implements variadic prctl as a five-register syscall boundary. Match
+// that ABI directly, as sanitizer-common does, so operations that omit unused
+// source-level arguments do not require the interceptor to consume va_args.
+INTERCEPTOR(int, prctl, int operation, unsigned long argument2,
+            unsigned long argument3, unsigned long argument4,
+            unsigned long argument5) {
+  ENSURE_PTSAN_INITED();
+  InLibcGuard _ig;
+
+  const int saved_errno = errno;
+  LibcSyscallExecutor executor;
+  const sptr result =
+      dispatchSyscall(executor, SYS_prctl, (sptr)operation, (sptr)argument2,
+                      (sptr)argument3, (sptr)argument4, (sptr)argument5, 0);
+  int error;
+  if (internal_iserror((uptr)result, &error)) {
+    errno = error;
+    return -1;
+  }
+  errno = saved_errno;
+  return (int)result;
+}
+
 INTERCEPTOR(int, getsockopt, int sockfd, int level, int optname, void *optval,
             socklen_t *optlen) {
   ENSURE_PTSAN_INITED();
@@ -2213,6 +2236,16 @@ INTERCEPTOR(int, clone,
   ENSURE_PTSAN_INITED();
   InLibcGuard _ig;
 
+  PTSanThread *current_thread = GetCurrentThread();
+  const bool track_child_tid =
+      (flags & CLONE_CHILD_CLEARTID) &&
+      (!(flags & CLONE_VM) || (flags & CLONE_VFORK));
+  PTSanID saved_child_tid_id = 0;
+  if (track_child_tid) {
+    saved_child_tid_id = current_thread->ClearChildTidID;
+    current_thread->ClearChildTidID = get_id(ctid);
+  }
+
   int res = REAL(clone)(clear_id(fn),
                         clear_id(child_stack),
                         flags,
@@ -2220,6 +2253,10 @@ INTERCEPTOR(int, clone,
                         clear_id(ptid),
                         clear_id(newtls),
                         clear_id(ctid));
+
+  if (track_child_tid) {
+    current_thread->ClearChildTidID = saved_child_tid_id;
+  }
 
   return res;
 }
@@ -4046,6 +4083,7 @@ void __ptsan::InitializeLibCHeaderInterceptors() {
   INTERCEPT_FUNCTION(klogctl);
   INTERCEPT_FUNCTION(msgctl);
   INTERCEPT_FUNCTION(shmctl);
+  INTERCEPT_FUNCTION(prctl);
   INTERCEPT_FUNCTION(getsockopt);
   INTERCEPT_FUNCTION(setsockopt);
   INTERCEPT_FUNCTION(timer_settime);
