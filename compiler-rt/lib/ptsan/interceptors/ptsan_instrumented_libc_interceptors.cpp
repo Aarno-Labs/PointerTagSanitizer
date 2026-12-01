@@ -570,6 +570,34 @@ static void checkMemoryRange(const void *ptr, uptr size, const char *kind) {
   check_range_and_report(0, ptr, size, kind);
 }
 
+#ifdef PTSAN_GLIBC_INTERCEPTION
+// glibc implements these four operations in assembly on x86-64.
+DECLARE_REAL(int, pthread_spin_init, pthread_spinlock_t *, int)
+DECLARE_REAL(int, pthread_spin_lock, pthread_spinlock_t *)
+DECLARE_REAL(int, pthread_spin_trylock, pthread_spinlock_t *)
+DECLARE_REAL(int, pthread_spin_unlock, pthread_spinlock_t *)
+static pthread_spinlock_t *spinLockArgument(pthread_spinlock_t *lock) {
+  checkMemoryRange((const void *)lock, sizeof(*lock), "write");
+  return clear_id(lock);
+}
+extern "C" SANITIZER_INTERFACE_ATTRIBUTE int
+__wrap_pthread_spin_init(pthread_spinlock_t *lock, int pshared) {
+  return REAL(pthread_spin_init)(spinLockArgument(lock), pshared);
+}
+extern "C" SANITIZER_INTERFACE_ATTRIBUTE int
+__wrap_pthread_spin_lock(pthread_spinlock_t *lock) {
+  return REAL(pthread_spin_lock)(spinLockArgument(lock));
+}
+extern "C" SANITIZER_INTERFACE_ATTRIBUTE int
+__wrap_pthread_spin_trylock(pthread_spinlock_t *lock) {
+  return REAL(pthread_spin_trylock)(spinLockArgument(lock));
+}
+extern "C" SANITIZER_INTERFACE_ATTRIBUTE int
+__wrap_pthread_spin_unlock(pthread_spinlock_t *lock) {
+  return REAL(pthread_spin_unlock)(spinLockArgument(lock));
+}
+#endif
+
 template <typename T> static T *allocatorArgument(T *ptr) {
 #ifdef PTSAN_GLIBC_INTERCEPTION
   // The initial glibc allocator is native. Musl's no-checks allocator instead

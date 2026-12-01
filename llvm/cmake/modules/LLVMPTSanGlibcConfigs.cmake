@@ -37,6 +37,7 @@ else()
   set(wraps __libc_start_main __libc_early_init
     malloc calloc realloc free __libc_malloc __libc_calloc __libc_realloc __libc_free
     aligned_alloc memalign __libc_memalign posix_memalign malloc_usable_size
+    pthread_spin_init pthread_spin_lock pthread_spin_trylock pthread_spin_unlock
     strlen strcmp strncmp memcmp bcmp __memcmpeq memchr strchrnul __strchrnul
     syscall __syscall_cancel_arch mmap mmap64 munmap mremap
     stpcpy __stpcpy stpncpy __stpncpy strcpy strncpy strcat strncat __strncat

@@ -15,6 +15,7 @@
 #include <dlfcn.h>
 #include <locale.h>
 #include <malloc.h>
+#include <pthread.h>
 #include <sys/syscall.h>
 #include <sys/time.h>
 using namespace __ptsan;
@@ -101,6 +102,10 @@ CHECKED(void, free, (void *p), (p))
 CHECKED(void *, aligned_alloc, (size_t a, size_t n), (a, n))
 CHECKED(void *, memalign, (size_t a, size_t n), (a, n))
 CHECKED(int, posix_memalign, (void **p, size_t a, size_t n), (p, a, n))
+CHECKED(int, pthread_spin_init, (pthread_spinlock_t *p, int s), (p, s))
+CHECKED(int, pthread_spin_lock, (pthread_spinlock_t *p), (p))
+CHECKED(int, pthread_spin_trylock, (pthread_spinlock_t *p), (p))
+CHECKED(int, pthread_spin_unlock, (pthread_spinlock_t *p), (p))
 CHECKED(void *, mmap,
         (void *p, size_t n, int prot, int flags, int fd, long off),
         (p, n, prot, flags, fd, off))
@@ -182,6 +187,10 @@ CHECKED(int, strncasecmp_l,
   M(void *, aligned_alloc, (size_t a, size_t n), (a, n))                       \
   M(void *, memalign, (size_t a, size_t n), (a, n))                            \
   M(int, posix_memalign, (void **p, size_t a, size_t n), (p, a, n))            \
+  M(int, pthread_spin_init, (pthread_spinlock_t *p, int s), (p, s))            \
+  M(int, pthread_spin_lock, (pthread_spinlock_t *p), (p))                      \
+  M(int, pthread_spin_trylock, (pthread_spinlock_t *p), (p))                   \
+  M(int, pthread_spin_unlock, (pthread_spinlock_t *p), (p))                    \
   M(wchar_t *, wcsrchr, (const wchar_t *p, wchar_t c), (p, c))                 \
   M(int, wmemcmp, (const wchar_t *a, const wchar_t *b, size_t n), (a, b, n))   \
   M(wchar_t *, wmemset, (wchar_t * p, wchar_t c, size_t n), (p, c, n))         \
