@@ -227,6 +227,11 @@ INTERCEPTOR(int, gettimeofday, struct timeval *tv, void *tz) {
   return __wrap_syscall(SYS_gettimeofday, (long)tv, (long)tz, 0, 0, 0, 0);
 }
 
+// glibc exports this alias as a separate IFUNC, so it needs its own boundary.
+INTERCEPTOR(int, __gettimeofday, struct timeval *tv, void *tz) {
+  return __wrap_syscall(SYS_gettimeofday, (long)tv, (long)tz, 0, 0, 0, 0);
+}
+
 // Static libm uses these private spellings; the public entries are aliases.
 extern "C" double ldexp(double, int);
 extern "C" double __ldexp(double x, int exponent) { return ldexp(x, exponent); }
