@@ -56,6 +56,9 @@ extern "C" void ptsan_dynamic_initialize(void (*libc_globals)(int),
   native_clone = clone;
   native_cancel = cancel;
   initializeNativeFunctions(lookup);
+  // Global initialization creates pointers that the checked libc will use.
+  if (ClLAM)
+    ptsan_enable_lam_u48();
   ptsan_glibc_initialize_globals(libc_globals);
   PTSanThread::InitTLS();
   __ptsan_init();

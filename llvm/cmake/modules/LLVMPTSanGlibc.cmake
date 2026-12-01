@@ -18,10 +18,11 @@ set(ptsan_glibc_make ${CMAKE_COMMAND} -E env
   "BISON_PKGDATADIR=${ptsan_bison_prefix}/share/bison" ${PTSAN_MAKE})
 set(PTSAN_GLIBC_MODES
   "strict;id32-strict;id32-nonstrict;id32-strict-shared;id32-nonstrict-shared" CACHE STRING
-  "Instrumented glibc modes: strict, nonstrict, id32-strict, id32-nonstrict, id32-strict-shared, id32-nonstrict-shared")
+  "Instrumented glibc modes: (id32-)?(strict|nonstrict)(-lam)?(-shared)?; ID32 and LAM are exclusive")
 set(glibc_build_modes ${PTSAN_GLIBC_MODES})
 foreach(mode IN LISTS PTSAN_GLIBC_MODES)
-  if(NOT mode MATCHES "^(strict|nonstrict|id32-(strict|nonstrict)(-shared)?)$")
+  if(NOT mode MATCHES "^(id32-)?(strict|nonstrict)(-lam)?(-shared)?$" OR
+     mode MATCHES "^id32-.*-lam")
     message(FATAL_ERROR "Unsupported PTSAN_GLIBC_MODES entry '${mode}'")
   endif()
   # Shared builds use the matching static math and unwind libraries.
@@ -203,6 +204,8 @@ foreach(mode IN LISTS glibc_build_modes)
   if(mode MATCHES "^id32-")
     set(id_flags "-fsanitize-ptsan-32-bit-ids -mllvm -ptsan-stack-temporal-safety=${PTSAN_ID32_STACK_TEMPORAL_SAFETY}")
     set(runtime ptsan_32bit)
+  elseif(mode MATCHES "-lam(-shared)?$")
+    set(id_flags "-mllvm -ptsan-lam -mllvm -ptsan-sign-extend-id16")
   else()
     set(id_flags "-mllvm -ptsan-sign-extend-id16")
   endif()

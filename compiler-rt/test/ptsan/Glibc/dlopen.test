@@ -1,4 +1,4 @@
-# XFAIL: *
+# XFAIL: !glibc-lam || glibc-strict
 # REQUIRES: glibc-shared
 # RUN: %glibc_cc %S/dynamic.c -o %t
 # RUN: %glibc_cc -c -fPIC %S/Inputs/dynamic-late.c -o %t.late.o

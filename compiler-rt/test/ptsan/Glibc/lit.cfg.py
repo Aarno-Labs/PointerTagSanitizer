@@ -20,6 +20,8 @@ else:
         config.available_features.add("glibc-strict")
     if mode.startswith("id32-"):
         config.available_features.add("glibc-id32")
+    if "-lam" in mode:
+        config.available_features.add("glibc-lam")
 
 compiler = shlex.quote(config.glibc_compiler)
 config.substitutions.append(("%glibc_clang", compiler))

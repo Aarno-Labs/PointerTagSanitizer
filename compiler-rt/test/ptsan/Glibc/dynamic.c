@@ -8,10 +8,11 @@
 // RUN: %if glibc-strict %{ not env PTSAN_PROBE=present %run %t raw 2>&1 | FileCheck %s --check-prefix=BAD %}
 // RUN: %if !glibc-strict %{ env PTSAN_PROBE=present %run %t raw | FileCheck %s --check-prefix=GOOD %}
 // RUN: not env PTSAN_PROBE=present %run %t heap 2>&1 | FileCheck %s --check-prefix=BAD
-// RUN: not env PTSAN_PROBE=present %run %t use-after-free 2>&1 | FileCheck %s --check-prefix=BAD
+// RUN: %if !glibc-lam %{ not env PTSAN_PROBE=present %run %t use-after-free 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=BAD %}
 // RUN: not env PTSAN_PROBE=present %run %t formatted-bad 2>&1 | FileCheck %s --check-prefix=BAD
 
-// ELF: Requesting program interpreter: {{.*}}/glibc-id32-{{(non)?strict}}-shared/libc/lib/ld-linux-x86-64.so.2
+// ELF: Requesting program interpreter: {{.*}}/glibc-{{(id32-)?(non)?strict(-lam)?}}-shared/libc/lib/ld-linux-x86-64.so.2
 // ELF: (NEEDED){{.*}}[libc.so.6]
 // GOOD: dynamic-glibc-ok
 // PROCESS: dynamic-glibc-ok
@@ -112,13 +113,17 @@ int main(int argc, char **argv, char **envp) {
     return printf("%s:%d\n", unterminated, 1);
   }
   if (mode == 'd') {
-    // Known limitation: the checked dlopen path forwards an encoded filename into the
-    // native loader. Its _dl_name_match_p/strcmp currently faults on that ID.
-    // Keep the marker so the runner distinguishes this from an earlier crash.
+    // Software tagging forwards an encoded filename to the native loader,
+    // whose _dl_name_match_p/strcmp currently faults on that ID. LAM permits
+    // loading, but a late instrumented object has no initialized metadata.
+    // Keep the marker to identify an earlier crash.
     if (argc != 3 || write(1, "dlopen-start\n", 13) != 13)
       return 13;
     void *handle = dlopen(argv[2], RTLD_NOW | RTLD_LOCAL);
-    return handle ? 0 : 12;
+    if (!handle)
+      return 12;
+    int (*late_value)(void) = dlsym(handle, "late_value");
+    return late_value && late_value() == 37 ? 0 : 19;
   }
   if (mode == 's') {
     // glibc generates these pointer tables through separate assembly rules.

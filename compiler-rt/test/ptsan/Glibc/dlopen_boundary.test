@@ -1,4 +1,4 @@
-# REQUIRES: glibc-shared
+# REQUIRES: glibc-shared, !glibc-lam
 # RUN: %glibc_cc %S/dynamic.c -o %t
 # RUN: %glibc_cc -c -fPIC %S/Inputs/dynamic-late.c -o %t.late.o
 # RUN: %glibc_clang -shared -nostdlib %t.late.o -o %t.late.so

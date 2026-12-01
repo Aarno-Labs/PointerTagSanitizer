@@ -293,7 +293,7 @@ function(ptsan_add_runtime_variant runtime_name arch)
   # The shared glibc bridge must use this runtime's pointer decoding policy.
   if(COMPILER_RT_PTSAN_USE_INSTRUMENTED_LIBC AND
      COMPILER_RT_PTSAN_LIBC STREQUAL "glibc" AND
-     runtime_name MATCHES "^ptsan_32bit(_strict)?$")
+     runtime_name MATCHES "^(ptsan|ptsan_32bit(_strict)?)$")
     add_compiler_rt_runtime(clang_rt.${runtime_name}_glibc_dynamic
       STATIC ARCHS ${arch}
       SOURCES interceptors/ptsan_glibc_dynamic.cpp

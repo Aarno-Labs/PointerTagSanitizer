@@ -442,6 +442,9 @@ __wrap___libc_start_main(int (*main)(int, char **, char **), int argc,
                          char **argv, void (*init)(), void (*fini)(),
                          void (*ldso_fini)(), void *stack_end) {
   __ptsan_init_ids();
+  // Checked static glibc can use tagged globals before __ptsan_init runs.
+  if (ClLAM)
+    ptsan_enable_lam_u48();
   initializeGlobals();
   CapturedArgc = argc;
   CapturedArgv = argv;
@@ -1309,6 +1312,9 @@ __wrap__dl_deallocate_tls(void *memory, bool free_memory) {
 }
 
 static int glibcThreadStart(void *arg) {
+  // Enable LAM before entering the checked glibc thread callback.
+  if (ClLAM)
+    ptsan_enable_lam_u48();
   auto *thread = (PTSanThread *)arg;
   SetCurrentThread(thread);
   PTSanThread::InitTLS();
