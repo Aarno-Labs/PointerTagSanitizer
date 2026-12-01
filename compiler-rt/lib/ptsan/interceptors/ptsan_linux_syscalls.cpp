@@ -1624,10 +1624,10 @@ static sptr SYSCALL_HANDLER(shmctl)(const SyscallExecutor &executor,
   case IPC_RMID:
   case SHM_LOCK:
   case SHM_UNLOCK:
-    buffer = clear_id(buffer);
     break;
   default:
-    UNREACHABLE("unsupported shmctl operation");
+    Report("PTSan does not support shmctl operation %d\n", operation);
+    internal__exit(1);
   }
 
   const sptr result = executor(SYS_shmctl, (sptr)shared_memory_id,

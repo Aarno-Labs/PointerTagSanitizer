@@ -1675,6 +1675,25 @@ INTERCEPTOR(int, msgctl, int queue_id, int command,
   return (int)result;
 }
 
+INTERCEPTOR(int, shmctl, int shared_memory_id, int command,
+            struct shmid_ds *buffer) {
+  ENSURE_PTSAN_INITED();
+  InLibcGuard _ig;
+
+  const int saved_errno = errno;
+  LibcSyscallExecutor executor;
+  const sptr result =
+      dispatchSyscall(executor, SYS_shmctl, (sptr)shared_memory_id,
+                      (sptr)command, (sptr)buffer, 0, 0, 0);
+  int error;
+  if (internal_iserror((uptr)result, &error)) {
+    errno = error;
+    return -1;
+  }
+  errno = saved_errno;
+  return (int)result;
+}
+
 INTERCEPTOR(int, getsockopt, int sockfd, int level, int optname, void *optval,
             socklen_t *optlen) {
   ENSURE_PTSAN_INITED();
@@ -4026,6 +4045,7 @@ void __ptsan::InitializeLibCHeaderInterceptors() {
 #endif
   INTERCEPT_FUNCTION(klogctl);
   INTERCEPT_FUNCTION(msgctl);
+  INTERCEPT_FUNCTION(shmctl);
   INTERCEPT_FUNCTION(getsockopt);
   INTERCEPT_FUNCTION(setsockopt);
   INTERCEPT_FUNCTION(timer_settime);

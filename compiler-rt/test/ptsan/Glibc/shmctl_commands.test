@@ -1,0 +1,12 @@
+# REQUIRES: glibc-static
+# RUN: %glibc_cc %S/../shmctl_commands.c -o %t
+# RUN: %run %t good
+# RUN: /bin/sh -c 'for api in libc syscall; do \
+# RUN:   for layout in status set limits info; do \
+# RUN:     not %run %t bad-$api-$layout 2>&1 | \
+# RUN:       FileCheck --check-prefix=BAD %S/../shmctl_commands.c || exit 1; \
+# RUN:   done; \
+# RUN:   not %run %t unsupported-$api 2>&1 | \
+# RUN:     FileCheck --check-prefix=REJECTED \
+# RUN:       %S/../shmctl_commands.c || exit 1; \
+# RUN: done'

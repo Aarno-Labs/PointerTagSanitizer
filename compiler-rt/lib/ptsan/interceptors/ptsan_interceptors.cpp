@@ -1537,6 +1537,11 @@ INTERCEPTOR(SSIZE_T, getdelim, char **lineptr, SIZE_T *n, int delim, void *strea
 #undef SANITIZER_INTERCEPT_FSEEK
 #define SANITIZER_INTERCEPT_FSEEK 0
 
+// The PTSan-specific shmctl interceptor routes public libc calls through the
+// same command classification and pointer checks as raw syscalls.
+#undef SANITIZER_INTERCEPT_SHMCTL
+#define SANITIZER_INTERCEPT_SHMCTL 0
+
 #include "ptsan_common_interceptors.inc"
 
 // Now we put REAL back or INTERCEPT_FUNCTION will explode
