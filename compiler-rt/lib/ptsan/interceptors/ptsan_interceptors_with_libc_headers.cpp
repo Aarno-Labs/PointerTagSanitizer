@@ -40,6 +40,7 @@
 #include <stdio.h>
 #include <getopt.h>
 #include <sys/ioctl.h>
+#include <sys/klog.h>
 #include <sys/mman.h>
 #include <sys/shm.h>
 #include <sys/stat.h>
@@ -1637,6 +1638,23 @@ INTERCEPTOR(int, fcntl64, int fd, int command, ...) {
   return interceptFcntl(REAL(fcntl64), fd, command, argument);
 }
 #endif
+
+INTERCEPTOR(int, klogctl, int action, char *buffer, int length) {
+  ENSURE_PTSAN_INITED();
+  InLibcGuard _ig;
+
+  const int saved_errno = errno;
+  LibcSyscallExecutor executor;
+  const sptr result = dispatchSyscall(executor, SYS_syslog, (sptr)action,
+                                      (sptr)buffer, (sptr)length, 0, 0, 0);
+  int error;
+  if (internal_iserror((uptr)result, &error)) {
+    errno = error;
+    return -1;
+  }
+  errno = saved_errno;
+  return (int)result;
+}
 
 INTERCEPTOR(int, getsockopt, int sockfd, int level, int optname, void *optval,
             socklen_t *optlen) {
@@ -3987,6 +4005,7 @@ void __ptsan::InitializeLibCHeaderInterceptors() {
 #if SANITIZER_GLIBC
   INTERCEPT_FUNCTION(fcntl64);
 #endif
+  INTERCEPT_FUNCTION(klogctl);
   INTERCEPT_FUNCTION(getsockopt);
   INTERCEPT_FUNCTION(setsockopt);
   INTERCEPT_FUNCTION(timer_settime);

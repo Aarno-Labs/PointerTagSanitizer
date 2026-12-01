@@ -1517,7 +1517,7 @@ static sptr SYSCALL_HANDLER(ioctl)(const SyscallExecutor &executor, int fd,
 
 // <sys/klog.h> exposes only klogctl(), so name Linux's finite action values
 // here. Only the three read actions access the buffer.
-enum class SyslogAction {
+enum SyslogAction {
   Close = 0,
   Open = 1,
   Read = 2,
@@ -1533,7 +1533,7 @@ enum class SyslogAction {
 
 static sptr SYSCALL_HANDLER(syslog)(const SyscallExecutor &executor, int action,
                                     char *buffer, int length) {
-  switch ((SyslogAction)action) {
+  switch (action) {
   case SyslogAction::Read:
   case SyslogAction::ReadAll:
   case SyslogAction::ReadClear: {
@@ -1552,10 +1552,10 @@ static sptr SYSCALL_HANDLER(syslog)(const SyscallExecutor &executor, int action,
   case SyslogAction::ConsoleLevel:
   case SyslogAction::SizeUnread:
   case SyslogAction::SizeBuffer:
-    buffer = clear_id(buffer);
     break;
   default:
-    UNREACHABLE("unsupported syslog action");
+    Report("PTSan does not support syslog action %d\n", action);
+    internal__exit(1);
   }
 
   const sptr result =
