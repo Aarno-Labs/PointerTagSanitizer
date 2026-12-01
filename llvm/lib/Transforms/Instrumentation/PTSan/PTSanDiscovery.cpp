@@ -439,6 +439,12 @@ void PTSanDiscoverer::IRStripFn(CallBase &CB) {
 }
 
 void PTSanDiscoverer::IRStripSpecialFn(CallBase &CB) {
+  // Instrumented glibc and musl providers consume tagged context and stack
+  // pointers. These helpers are for uninstrumented libc.
+  if (DS.Libc != InstrumentedLibc::None) {
+    return;
+  }
+
   // These are handled in ptsan_ir_interceptor_helpers with a _before and _after
   // method
   static const SmallSet<StringRef, 8> SpecialStripList = []() {
