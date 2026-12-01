@@ -1466,6 +1466,74 @@ static uptr wideBytes(uptr count) {
   return count * sizeof(wchar_t);
 }
 
+#ifdef PTSAN_GLIBC_INTERCEPTION
+extern "C" SANITIZER_INTERFACE_ATTRIBUTE wchar_t *
+__wrap_wcscpy(wchar_t *dest, const wchar_t *source) {
+  const uptr length = __wrap_wcslen(source);
+  __wrap_memcpy(dest, source, wideBytes(length + 1));
+  return dest;
+}
+
+extern "C" SANITIZER_INTERFACE_ATTRIBUTE wchar_t *
+__wrap_wcpcpy(wchar_t *dest, const wchar_t *source) {
+  const uptr length = __wrap_wcslen(source);
+  __wrap_memcpy(dest, source, wideBytes(length + 1));
+  return copy_id(clear_id(dest) + length, dest);
+}
+
+extern "C" SANITIZER_INTERFACE_ATTRIBUTE wchar_t *
+__wrap_wcpncpy(wchar_t *dest, const wchar_t *source, uptr size) {
+  const uptr length = __wrap_wcsnlen(source, size);
+  checkMemoryRange(dest, wideBytes(size), "write");
+  if (length)
+    REAL(memcpy)(clear_id(dest), clear_id(source), wideBytes(length));
+  if (length < size)
+    REAL(memset)(clear_id(dest) + length, 0, wideBytes(size - length));
+  return copy_id(clear_id(dest) + length, dest);
+}
+
+extern "C" SANITIZER_INTERFACE_ATTRIBUTE wchar_t *
+__wrap_wcscat(wchar_t *dest, const wchar_t *source) {
+  const uptr dest_length = __wrap_wcslen(dest);
+  __wrap_wcscpy(copy_id(clear_id(dest) + dest_length, dest), source);
+  return dest;
+}
+
+extern "C" SANITIZER_INTERFACE_ATTRIBUTE wchar_t *
+__wrap_wcsncat(wchar_t *dest, const wchar_t *source, uptr size) {
+  const uptr dest_length = __wrap_wcslen(dest);
+  const uptr source_length = __wrap_wcsnlen(source, size);
+  checkMemoryRange(dest, wideBytes(dest_length + source_length + 1), "write");
+  wchar_t *tail = clear_id(dest) + dest_length;
+  if (source_length)
+    REAL(memcpy)(tail, clear_id(source), wideBytes(source_length));
+  tail[source_length] = L'\0';
+  return dest;
+}
+
+extern "C" SANITIZER_INTERFACE_ATTRIBUTE wchar_t *
+__wrap_wcsncpy(wchar_t *dest, const wchar_t *source, uptr size) {
+  __wrap_wcpncpy(dest, source, size);
+  return dest;
+}
+
+extern "C" SANITIZER_INTERFACE_ATTRIBUTE int
+__wrap_wcsncmp(const wchar_t *left, const wchar_t *right, uptr size) {
+  const uptr left_count = bytes_remaining(left) / sizeof(wchar_t);
+  const uptr right_count = bytes_remaining(right) / sizeof(wchar_t);
+  for (uptr i = 0; i < size; ++i) {
+    if (i == left_count)
+      report_scan_read(left, i * sizeof(wchar_t), sizeof(wchar_t));
+    if (i == right_count)
+      report_scan_read(right, i * sizeof(wchar_t), sizeof(wchar_t));
+    const wchar_t a = clear_id(left)[i], b = clear_id(right)[i];
+    if (a != b || a == L'\0')
+      return a > b ? 1 : (a < b ? -1 : 0);
+  }
+  return 0;
+}
+#endif
+
 DECLARE_REAL(int, wmemcmp, const wchar_t *, const wchar_t *, uptr)
 extern "C" SANITIZER_INTERFACE_ATTRIBUTE int
 __wrap_wmemcmp(const wchar_t *left, const wchar_t *right, uptr size) {
@@ -1482,6 +1550,14 @@ __wrap_wmemset(wchar_t *dest, wchar_t value, uptr size) {
   REAL(wmemset)(clear_id(dest), value, size);
   return dest;
 }
+
+#ifdef PTSAN_GLIBC_INTERCEPTION
+extern "C" SANITIZER_INTERFACE_ATTRIBUTE wchar_t *
+__wrap___wmemset_chk(wchar_t *dest, wchar_t value, uptr size, uptr dest_size) {
+  checkFortifySize(size, dest_size);
+  return __wrap_wmemset(dest, value, size);
+}
+#endif
 
 // glibc's floating-point conversion uses native GMP limb operations. Its
 // x86-64 ABI uses unsigned-long limbs and a positive signed-long count.
@@ -1545,6 +1621,11 @@ STRING_ALIAS(__wmemchr, wmemchr)
 STRING_ALIAS(__wcscmp, wcscmp)
 STRING_ALIAS(__wmemcmp, wmemcmp)
 STRING_ALIAS(__wmemset, wmemset)
+STRING_ALIAS(__wcscpy, wcscpy)
+STRING_ALIAS(__wcpcpy, wcpcpy)
+STRING_ALIAS(__wcpncpy, wcpncpy)
+STRING_ALIAS(__wcscat, wcscat)
+STRING_ALIAS(__wcsncpy, wcsncpy)
 STRING_ALIAS(__strcasecmp, strcasecmp)
 STRING_ALIAS(__strncasecmp, strncasecmp)
 STRING_ALIAS(__strcasecmp_l, strcasecmp_l)

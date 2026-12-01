@@ -25,6 +25,12 @@ if(shared)
 -Wl,-rpath,\"${libroot}\"
 @\"${libroot}/exports.rsp\"
 -Wl,-u,__wrap_strstr
+-Wl,-u,__wrap___wcscpy
+-Wl,-u,__wrap___wcpcpy
+-Wl,-u,__wrap___wcpncpy
+-Wl,-u,__wrap___wcscat
+-Wl,-u,__wrap_wcsncat
+-Wl,-u,__wrap___wcsncpy
 ")
 else()
   string(APPEND common "-static\n")
@@ -39,7 +45,9 @@ else()
     __memcpy_chk __memmove_chk __mempcpy_chk __memset_chk
     __mpn_lshift __mpn_rshift __mpn_mul_1 __mpn_addmul_1 __mpn_submul_1 __mpn_add_n __mpn_sub_n
     wcslen __wcslen wcschr __wcschr wcsrchr wmemchr __wmemchr
-    wcscmp __wcscmp wmemcmp __wmemcmp wmemset __wmemset
+    wcscmp __wcscmp wmemcmp __wmemcmp wmemset __wmemset __wmemset_chk
+    wcscpy __wcscpy wcpcpy __wcpcpy wcpncpy __wcpncpy
+    wcscat __wcscat wcsncat wcsncpy __wcsncpy wcsncmp
     strcasecmp __strcasecmp strncasecmp __strncasecmp
     strcasecmp_l __strcasecmp_l strncasecmp_l __strncasecmp_l
     __longjmp ____longjmp_chk _dl_allocate_tls _dl_deallocate_tls __clone_internal __longjmp_cancel)

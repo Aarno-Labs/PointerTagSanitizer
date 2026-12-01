@@ -149,6 +149,18 @@ CHECKED(wchar_t *, wmemchr, (const wchar_t *p, wchar_t c, size_t n), (p, c, n))
 CHECKED(int, wcscmp, (const wchar_t *a, const wchar_t *b), (a, b))
 CHECKED(int, wmemcmp, (const wchar_t *a, const wchar_t *b, size_t n), (a, b, n))
 CHECKED(wchar_t *, wmemset, (wchar_t * p, wchar_t c, size_t n), (p, c, n))
+CHECKED(wchar_t *, __wmemset_chk,
+        (wchar_t * p, wchar_t c, size_t n, size_t d), (p, c, n, d))
+CHECKED(wchar_t *, wcscpy, (wchar_t *d, const wchar_t *s), (d, s))
+CHECKED(wchar_t *, wcpcpy, (wchar_t *d, const wchar_t *s), (d, s))
+CHECKED(wchar_t *, wcpncpy, (wchar_t *d, const wchar_t *s, size_t n),
+        (d, s, n))
+CHECKED(wchar_t *, wcscat, (wchar_t *d, const wchar_t *s), (d, s))
+CHECKED(wchar_t *, wcsncat, (wchar_t *d, const wchar_t *s, size_t n),
+        (d, s, n))
+CHECKED(wchar_t *, wcsncpy, (wchar_t *d, const wchar_t *s, size_t n),
+        (d, s, n))
+CHECKED(int, wcsncmp, (const wchar_t *a, const wchar_t *b, size_t n), (a, b, n))
 CHECKED(int, strcasecmp, (const char *a, const char *b), (a, b))
 CHECKED(int, strncasecmp, (const char *a, const char *b, size_t n), (a, b, n))
 CHECKED(int, strcasecmp_l, (const char *a, const char *b, locale_t l),

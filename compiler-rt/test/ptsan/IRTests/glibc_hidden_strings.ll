@@ -34,6 +34,48 @@ define ptr @strings(ptr %a, ptr %b) {
 ; CHECK-NEXT: %match = call ptr @__wrap_strstr(ptr %nul, ptr %b)
 ; CHECK-NEXT: %copy = call ptr @__wrap_memcpy(ptr %b, ptr %a, i64 %len)
 
+declare ptr @__GI___wcscpy(ptr, ptr)
+declare ptr @__GI___wcpcpy(ptr, ptr)
+declare ptr @__GI___wcpncpy(ptr, ptr, i64)
+declare ptr @__GI___wcscat(ptr, ptr)
+declare ptr @__GI_wcsncat(ptr, ptr, i64)
+declare ptr @__GI___wcsncpy(ptr, ptr, i64)
+declare i32 @__GI_wcsncmp(ptr, ptr, i64)
+define i32 @wide_strings(ptr %dest, ptr %source, i64 %size) {
+  %copy = call ptr @__GI___wcscpy(ptr %dest, ptr %source)
+  %end = call ptr @__GI___wcpcpy(ptr %copy, ptr %source)
+  %nend = call ptr @__GI___wcpncpy(ptr %end, ptr %source, i64 %size)
+  %cat = call ptr @__GI___wcscat(ptr %nend, ptr %source)
+  %ncat = call ptr @__GI_wcsncat(ptr %cat, ptr %source, i64 %size)
+  %ncopy = call ptr @__GI___wcsncpy(ptr %ncat, ptr %source, i64 %size)
+  %cmp = call i32 @__GI_wcsncmp(ptr %ncopy, ptr %source, i64 %size)
+  ret i32 %cmp
+}
+; PRIVATE-LABEL: define i32 @wide_strings(
+; PRIVATE: call ptr @__GI___wcscpy(
+; CHECK-LABEL: define i32 @wide_strings(
+; CHECK: %copy = call ptr @__wrap___wcscpy(
+; CHECK-NEXT: %end = call ptr @__wrap___wcpcpy(
+; CHECK-NEXT: %nend = call ptr @__wrap___wcpncpy(
+; CHECK-NEXT: %cat = call ptr @__wrap___wcscat(
+; CHECK-NEXT: %ncat = call ptr @__wrap_wcsncat(
+; CHECK-NEXT: %ncopy = call ptr @__wrap___wcsncpy(
+; CHECK-NEXT: %cmp = call i32 @__wrap_wcsncmp(
+
+declare ptr @__GI___wmemset_chk(ptr, i32, i64, i64)
+declare ptr @__wmemset_chk(ptr, i32, i64, i64)
+define ptr @wide_fortify(ptr %dest, i64 %size) {
+  %hidden = call ptr @__GI___wmemset_chk(ptr %dest, i32 0, i64 %size, i64 %size)
+  %public = call ptr @__wmemset_chk(ptr %hidden, i32 0, i64 %size, i64 %size)
+  ret ptr %public
+}
+; PRIVATE-LABEL: define ptr @wide_fortify(
+; PRIVATE: call ptr @__GI___wmemset_chk(
+; PRIVATE: call ptr @__wmemset_chk(
+; CHECK-LABEL: define ptr @wide_fortify(
+; CHECK: %hidden = call ptr @__wrap___wmemset_chk(
+; CHECK-NEXT: %public = call ptr @__wrap___wmemset_chk(
+
 ; The private floating-point helpers have no __GI_ alias or public symbol.
 declare hidden i64 @__mpn_lshift(ptr, ptr, i64, i32)
 declare hidden i32 @__GI___wmemcmp(ptr, ptr, i64)

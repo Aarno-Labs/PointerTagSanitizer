@@ -969,6 +969,7 @@ static bool redirectLibcCalls(Module &M, InstrumentedLibc Libc) {
     // can also emit calls to double-underscore names.
     for (StringRef Name :
          {"__memcpy_chk", "__memmove_chk", "__mempcpy_chk", "__memset_chk",
+          "__wmemset_chk",
           "__memcmpeq", "__mempcpy", "__rawmemchr", "__stpcpy", "__stpncpy",
           "__strcasecmp", "__strcasecmp_l", "__strncasecmp_l",
           "strlen",       "strcmp",       "strncmp",     "memcmp",
@@ -982,7 +983,10 @@ static bool redirectLibcCalls(Module &M, InstrumentedLibc Libc) {
           "wcschr",      "__wcschr",
           "wcsrchr",      "wmemchr",      "__wmemchr",   "wcscmp",
           "__wcscmp",     "wmemcmp",      "__wmemcmp",   "wmemset",
-          "__wmemset",    "strcasecmp",   "strncasecmp", "__strncasecmp",
+          "__wmemset",    "wcscpy",       "__wcscpy",    "wcpcpy",
+          "__wcpcpy",    "wcpncpy",      "__wcpncpy",   "wcscat",
+          "__wcscat",    "wcsncat",      "wcsncpy",     "__wcsncpy",
+          "wcsncmp",     "strcasecmp",   "strncasecmp", "__strncasecmp",
           "strcasecmp_l", "strncasecmp_l"}) {
       std::string Wrapper = ("__wrap_" + Name).str();
       Redirect(("__GI_" + Name).str(), Wrapper);
