@@ -52,6 +52,7 @@
 #include <net/if.h>
 #include <net/if_arp.h>
 
+#include <linux/blkzoned.h>
 #include <linux/ethtool.h>
 #include <linux/fiemap.h>
 #include <linux/filter.h>
@@ -1540,6 +1541,47 @@ static sptr SYSCALL_HANDLER(ioctl)(const SyscallExecutor &executor, int fd,
   case FIDEDUPERANGE: {
     argument = (unsigned long)checkAndStripFileDedupeRange(
         (struct file_dedupe_range *)argument);
+    break;
+  }
+  case BLKSECTGET:
+  case BLKROTATIONAL: {
+    argument =
+        (unsigned long)checkAndStrip((uint16_t *)argument, sizeof(uint16_t));
+    break;
+  }
+  case BLKROGET:
+  case BLKSSZGET:
+  case BLKBSZGET:
+  case BLKPBSZGET:
+  case BLKIOMIN:
+  case BLKIOOPT:
+  case BLKALIGNOFF:
+#ifdef BLKGETZONESZ
+  case BLKGETZONESZ:
+#endif
+#ifdef BLKGETNRZONES
+  case BLKGETNRZONES:
+#endif
+  case BLKDISCARDZEROES: {
+    // BLKBSZGET encodes size_t but Linux writes an int. The other requests
+    // in this group also write one 32-bit integer.
+    argument =
+        (unsigned long)checkAndStrip((uint32_t *)argument, sizeof(uint32_t));
+    break;
+  }
+  case BLKRAGET:
+  case BLKFRAGET:
+  case BLKGETSIZE: {
+    argument = (unsigned long)checkAndStrip((unsigned long *)argument,
+                                            sizeof(unsigned long));
+    break;
+  }
+#ifdef BLKGETDISKSEQ
+  case BLKGETDISKSEQ:
+#endif
+  case BLKGETSIZE64: {
+    argument =
+        (unsigned long)checkAndStrip((uint64_t *)argument, sizeof(uint64_t));
     break;
   }
   case TCGETS:
