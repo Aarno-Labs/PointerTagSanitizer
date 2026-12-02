@@ -6,18 +6,23 @@
 // RUN: %clang_ptsan -O2 -mllvm -ptsan-abort-on-error %s -o %t
 // RUN: %run %t
 // RUN: not %run %t bad 2>&1 | FileCheck %s
+// RUN: not %run %t io-setup-bad 2>&1 | FileCheck %s --check-prefix=IO-SETUP-BAD
 // RUN: %clang_ptsan_plain -O2 -mllvm -ptsan-abort-on-error %s -o %t.plain
 // RUN: %run %t.plain
 // RUN: not %run %t.plain bad 2>&1 | FileCheck %s
+// RUN: not %run %t.plain io-setup-bad 2>&1 | FileCheck %s --check-prefix=IO-SETUP-BAD
 
 // RUN: %clang_ptsan_id32 -O2 -mllvm -ptsan-abort-on-error %s -o %t
 // RUN: %run %t
 // RUN: not %run %t bad 2>&1 | FileCheck %s
+// RUN: not %run %t io-setup-bad 2>&1 | FileCheck %s --check-prefix=IO-SETUP-BAD
 // RUN: %clang_ptsan_id32_plain -O2 -mllvm -ptsan-abort-on-error %s -o %t.plain
 // RUN: %run %t.plain
 // RUN: not %run %t.plain bad 2>&1 | FileCheck %s
+// RUN: not %run %t.plain io-setup-bad 2>&1 | FileCheck %s --check-prefix=IO-SETUP-BAD
 // CHECK: Found bad libc access
 // CHECK: Alloc size  0x4
 // CHECK: Access size 0x5
+// IO-SETUP-BAD: Found bad libc access
 
 #include "Inputs/syscall_public.c"

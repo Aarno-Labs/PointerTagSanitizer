@@ -3251,6 +3251,15 @@ static sptr SYSCALL_HANDLER(gettimeofday)(const SyscallExecutor &executor,
   return result;
 }
 
+static sptr SYSCALL_HANDLER(io_setup)(const SyscallExecutor &executor,
+                                      unsigned event_count,
+                                      unsigned long *context) {
+  context = checkAndStrip(context, sizeof(*context));
+  const sptr result = executor(SYS_io_setup, (sptr)event_count, (sptr)context,
+                               0, 0, 0, 0);
+  return result;
+}
+
 #ifdef SYS_link
 static sptr SYSCALL_HANDLER(link)(const SyscallExecutor &executor,
                                   const char *old_path, const char *new_path) {
@@ -4286,6 +4295,9 @@ sptr __ptsan::dispatchSyscall(const SyscallExecutor &executor, sptr number,
   case SYS_gettimeofday:
     return SYSCALL_HANDLER(gettimeofday)(executor, (struct timeval *)a,
                                          (struct timezone *)b);
+  case SYS_io_setup:
+    return SYSCALL_HANDLER(io_setup)(executor, (unsigned)a,
+                                     (unsigned long *)b);
 #ifdef SYS_link
   case SYS_link:
     return SYSCALL_HANDLER(link)(executor, (const char *)a, (const char *)b);

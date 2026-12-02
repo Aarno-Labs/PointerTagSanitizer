@@ -20,6 +20,13 @@
 #include <unistd.h>
 
 int main(int argc, char **argv) {
+  if (argc > 1 && strcmp(argv[1], "io-setup-bad") == 0) {
+    unsigned long *context = malloc(sizeof(*context) - 1);
+    assert(context);
+    syscall(SYS_io_setup, 1, context);
+    return 1;
+  }
+
   if (argc > 1) {
     char *buffer = malloc(4);
     assert(buffer);
@@ -51,6 +58,17 @@ int main(int argc, char **argv) {
   assert(memcmp(message, output, sizeof(message)) == 0);
   assert(syscall(SYS_close, pipes[0]) == 0);
   assert(syscall(SYS_close, pipes[1]) == 0);
+
+  unsigned long *context = malloc(sizeof(*context));
+  assert(context && get_id(context) != 0);
+  *context = 0;
+  long setup_result = syscall(SYS_io_setup, 1, context);
+  if (setup_result == 0) {
+    assert(syscall(SYS_io_destroy, *context) == 0);
+  } else {
+    assert(errno != EFAULT);
+  }
+  free(context);
 
   char path[] = "/dev/null";
   long fd = syscall(SYS_openat, AT_FDCWD, path, O_RDONLY, 0);
