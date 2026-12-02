@@ -4,12 +4,15 @@
 // RUN: %run %t good
 // RUN: %run %t syscall
 // RUN: %run %t queries
+// RUN: not %run %t unsupported 2>&1 | FileCheck --check-prefix=REJECTED %s
 // RUN: not %run %t bad-filter 2>&1 | FileCheck %s
 // RUN: not %run %t bad-syscall-filter 2>&1 | FileCheck %s
 // RUN: %ptsan_musl_id32_strict -fno-builtin %s -o %t.id32
 // RUN: %run %t.id32 good
 // RUN: %run %t.id32 syscall
 // RUN: %run %t.id32 queries
+// RUN: not %run %t.id32 unsupported 2>&1 | \
+// RUN:   FileCheck --check-prefix=REJECTED %s
 // RUN: %run %t.id32 errors
 // RUN: not %run %t.id32 bad-program 2>&1 | FileCheck %s
 // RUN: not %run %t.id32 bad-filter 2>&1 | FileCheck %s
@@ -21,6 +24,7 @@
 // RUN: %ptsan_musl_id32_nonstrict -fno-builtin %s -o %t.ns
 // RUN: %run %t.ns good
 // CHECK: Found bad
+// REJECTED: PTSan does not support seccomp operation
 
 #include <errno.h>
 #include <stddef.h>
@@ -77,11 +81,10 @@ int main(int argc, char **argv) {
         !sizes.notification || !sizes.response || !sizes.data) {
       return 3;
     }
-    errno = 0;
-    if (syscall(SYS_seccomp, 999, 0, &sizes) != -1 || errno != EINVAL) {
-      return 4;
-    }
     return 0;
+  }
+  if (!strcmp(argv[1], "unsupported")) {
+    return syscall(SYS_seccomp, 999, 0, NULL);
   }
   if (!strcmp(argv[1], "bad-action")) {
     void *short_action = malloc(sizeof(uint32_t) - 1);

@@ -937,8 +937,8 @@ static sptr SYSCALL_HANDLER(seccomp)(const SyscallExecutor &executor,
   case SECCOMP_SET_MODE_STRICT:
     break;
   default:
-    // Pass unknown seccomp operations through unchanged.
-    break;
+    Report("PTSan does not support seccomp operation %u\n", operation);
+    internal__exit(1);
   }
 
   return executor(SYS_seccomp, (sptr)operation, (sptr)flags, (sptr)arguments, 0,

@@ -1,0 +1,3 @@
+# REQUIRES: glibc-static
+# RUN: %glibc_cc %S/../seccomp_operations.c -o %t
+# RUN: not %run %t 2>&1 | FileCheck %S/../seccomp_operations.c
