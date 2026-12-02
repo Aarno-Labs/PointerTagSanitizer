@@ -58,6 +58,7 @@
 #include <linux/filter.h>
 #include <linux/fs.h>
 #include <linux/futex.h>
+#include <linux/hdreg.h>
 #include <linux/if_vlan.h>
 #include <linux/net_tstamp.h>
 #include <linux/netlink.h>
@@ -1582,6 +1583,35 @@ static sptr SYSCALL_HANDLER(ioctl)(const SyscallExecutor &executor, int fd,
   case BLKGETSIZE64: {
     argument =
         (unsigned long)checkAndStrip((uint64_t *)argument, sizeof(uint64_t));
+    break;
+  }
+  case BLKROSET:
+  case BLKBSZSET: {
+    // BLKBSZSET encodes size_t but Linux reads an int, as does BLKROSET.
+    argument = (unsigned long)checkAndStrip((int *)argument, sizeof(int));
+    break;
+  }
+  case BLKDISCARD:
+  case BLKSECDISCARD:
+  case BLKZEROOUT: {
+    argument = (unsigned long)checkAndStrip((uint64_t *)argument,
+                                            2 * sizeof(uint64_t));
+    break;
+  }
+  case BLKRASET:
+  case BLKFRASET:
+    // These requests take the read-ahead value directly, not through a pointer.
+    break;
+  case BLKRRPART:
+  case BLKFLSBUF:
+    // These requests have no third argument.
+    break;
+  case HDIO_GETGEO: {
+    // Unlike the other HDIO requests, the generic block layer owns this
+    // fixed-layout output operation.
+    argument =
+        (unsigned long)checkAndStrip((struct hd_geometry *)argument,
+                                     sizeof(struct hd_geometry));
     break;
   }
   case TCGETS:

@@ -1,0 +1,9 @@
+# REQUIRES: glibc-static
+# RUN: %glibc_cc %S/../ioctl_block_controls.c -o %t
+# RUN: %run %t good
+# RUN: /bin/sh -c 'for api in libc syscall; do \
+# RUN:   for layout in int range geometry; do \
+# RUN:     not %run %t bad-$api-$layout 2>&1 | \
+# RUN:       FileCheck --check-prefix=BAD %S/../ioctl_block_controls.c || exit 1; \
+# RUN:   done; \
+# RUN: done'
