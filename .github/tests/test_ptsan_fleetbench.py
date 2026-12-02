@@ -72,7 +72,8 @@ class FleetbenchTests(unittest.TestCase):
                 'performance': performance, 'builds': {
                     fleet.build_variant(mode, family): {
                         'problem': build_problem, 'bin_dir': str(root)}}}))
-            names = fleet.ID16_EXHAUSTION_CASES.get(family) or [
+            expected_exhaustion = fleet.EXPECTED_EXHAUSTION_CASES.get(mode, {})
+            names = expected_exhaustion.get(family) or [
                 f'BM_example_{i}' for i in range(fleet.FAMILIES[family][1])]
             def fake_run(command, log, cwd, timeout):
                 log.write_text(diagnostic + '\n')
@@ -95,10 +96,11 @@ class FleetbenchTests(unittest.TestCase):
                 for performance in (False, True):
                     with self.subTest(mode=mode, family=family, performance=performance):
                         rows, errors = self.run_family(mode, family, 1, fleet.EXHAUSTION, performance)
-                        if mode in ('musl-strict', 'glibc-instrumented') and family in fleet.ID16_EXHAUSTION_CASES:
+                        expected = fleet.EXPECTED_EXHAUSTION_CASES.get(mode, {}).get(family)
+                        if expected:
                             self.assertEqual(errors, [])
                             self.assertEqual([row['name'] for row in rows], [
-                                family + '/' + name for name in fleet.ID16_EXHAUSTION_CASES[family]])
+                                family + '/' + name for name in expected])
                             self.assertEqual(len(rows), fleet.FAMILIES[family][1])
                             for row in rows:
                                 self.assertEqual(row['category'], 'out-of-ids')

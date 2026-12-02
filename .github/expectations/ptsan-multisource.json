@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "observed_revision": "ca3890204a7bb7d3ccc20a7a24ea3d18c187a933",
+  "observed_revision": "7af437f60814c55bb93a9377cc9f719f9fb0d106",
   "test_suite_tag": "llvmorg-18.1.8",
   "benchmarking_only": true,
   "run_type": "train",
@@ -13,7 +13,8 @@
     "Strict ClamAV and PENNANT exhaust IDs before their other failure modes.",
     "consumer-typeset produces a PTSan complaint in both musl modes.",
     "CLAMR requires a build failure belonging to its target directory, without matching individual objects or compiler diagnostics.",
-    "LAM expectations were checked against CI revision 4da6f0531eda41adbc10e3573f9933f84e570aa1. Strict LAM additionally exhausts IDs in Bullet, 17-bintr, bh and bc; all other outcomes match the software-decoding expectations."
+    "LAM expectations were checked against CI revision 4da6f0531eda41adbc10e3573f9933f84e570aa1. Strict LAM additionally exhausts IDs in Bullet, 17-bintr, bh and bc; all other outcomes match the software-decoding expectations.",
+    "Strict shared-glibc expectations were checked against CI revision 7af437f60814c55bb93a9377cc9f719f9fb0d106. Non-exhaustion failures match host glibc except PENNANT, which exhausts IDs first. Software also exhausts in Bullet; LAM also exhausts in miniFE. Each extra failure had only the ID-exhaustion diagnostic and child exit 1."
   ],
   "rules": [
     {
@@ -152,7 +153,9 @@
       "category": "out-of-ids",
       "configurations": [
         "musl-strict",
-        "musl-strict-lam"
+        "musl-strict-lam",
+        "glibc-instrumented",
+        "glibc-instrumented-lam"
       ],
       "tests": [
         "Applications/ClamAV/clamscan",
@@ -181,7 +184,8 @@
     {
       "category": "out-of-ids",
       "configurations": [
-        "musl-strict-lam"
+        "musl-strict-lam",
+        "glibc-instrumented-lam"
       ],
       "tests": [
         "Benchmarks/Bullet/bullet",
@@ -189,6 +193,16 @@
         "Benchmarks/Olden/bh/bh",
         "Benchmarks/Ptrdist/bc/bc"
       ]
+    },
+    {
+      "category": "out-of-ids",
+      "configurations": ["glibc-instrumented"],
+      "tests": ["Benchmarks/Bullet/bullet"]
+    },
+    {
+      "category": "out-of-ids",
+      "configurations": ["glibc-instrumented-lam"],
+      "tests": ["Benchmarks/DOE-ProxyApps-C++/miniFE/miniFE"]
     },
     {
       "category": "other",

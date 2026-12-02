@@ -40,7 +40,6 @@ CASE_COUNT = sum(count for _, count in FAMILIES.values())
 EXHAUSTION = 'PTSan: ID space exhausted in strict mode'
 # Strict ID16 exhausts the ID pool in these families. Keep their pinned case
 # names so reports can exclude the whole family, including any partial timings.
-# The shared-glibc expectation is provisional; an unexpected pass still fails.
 ID16_EXHAUSTION_CASES = {
     'proto': ('BM_PROTO_Arena',),
     'swissmap': ('BM_SWISSMAP_InsertMiss<::absl::flat_hash_set, 64>/set_size:64/density:0',),
@@ -49,6 +48,16 @@ ID16_EXHAUSTION_CASES = {
              'BM_LIBC_Memset_Fleet_Mixed'),
     'cord': ('BM_CORD_Fleet',),
     'rpc': ('BM_RPC_Fleet/process_time',),
+}
+GLIBC_ID16_EXHAUSTION_CASES = {
+    **ID16_EXHAUSTION_CASES,
+    # Shared glibc also exhausted its ID pool in compression in CI.
+    'compression': ('BM_COMPRESSION_Snappy_COMPRESS_Fleet',
+                    'BM_COMPRESSION_Snappy_DECOMPRESS_Fleet'),
+}
+EXPECTED_EXHAUSTION_CASES = {
+    'musl-strict': ID16_EXHAUSTION_CASES,
+    'glibc-instrumented': GLIBC_ID16_EXHAUSTION_CASES,
 }
 DIAGNOSTICS = re.compile(
     r'^.*(?:Found bad |PTSan.*(?:ERROR|rejected|exhausted)|Failed (?:accept|connect|recv|send|bind|listen)'
@@ -358,6 +367,7 @@ def run_mode(build, mode, destination, repetition=1, performance=False):
                 raise ValueError(f'{variable} must be a positive size in bytes')
             cache_flags.append(f'--{flag}={size}')
     rows, errors = [], []
+    expected_exhaustion = EXPECTED_EXHAUSTION_CASES.get(mode, {})
     for family, (target, expected) in FAMILIES.items():
         case = destination / family
         case.mkdir(parents=True, exist_ok=False)
@@ -376,8 +386,7 @@ def run_mode(build, mode, destination, repetition=1, performance=False):
             print(f'Running Fleetbench {mode}/{family}, repetition {repetition}', flush=True)
             status = run(args, case / 'run.log', Path(str(exe) + '.runfiles/_main'), timeout=900)
             diagnostics = DIAGNOSTICS.findall((case / 'run.log').read_text(errors='replace'))
-            exhausted_cases = ID16_EXHAUSTION_CASES.get(family, ()) if mode in (
-                'musl-strict', 'glibc-instrumented') else ()
+            exhausted_cases = expected_exhaustion.get(family, ())
             if (exhausted_cases and status == 1
                     and {line.strip() for line in diagnostics} == {EXHAUSTION}):
                 for name in exhausted_cases:

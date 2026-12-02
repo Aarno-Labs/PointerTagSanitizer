@@ -12,7 +12,9 @@ from unittest.mock import Mock, patch
 SCRIPTS = Path(__file__).resolve().parents[1] / 'scripts'
 sys.path.insert(0, str(SCRIPTS))
 from ptsan_ci_config import spec_arguments, spec_benchmarks
-from ptsan_ci_modes import BASELINES, BASE_MODES, CONFIGURATIONS, ID32_MODES, MODES, selected_modes
+from ptsan_ci_modes import (BASELINES, BASE_MODES, CONFIGURATIONS,
+                            GLIBC_LAM_MODES, GLIBC_SOFTWARE_MODES, ID32_MODES,
+                            MODES, selected_modes)
 
 spec = importlib.util.spec_from_file_location('ptsan_spec', SCRIPTS / 'ptsan-spec.py')
 runner = importlib.util.module_from_spec(spec)
@@ -112,7 +114,7 @@ class SpecTests(unittest.TestCase):
                 self.assertEqual('507.cactuBSSN_r' in names, mode == 'glibc-id32')
                 rules = manifest['configurations'][mode]
                 self.assertNotIn('out-of-ids', [r['category'] for r in rules.values()])
-            for mode in BASE_MODES + BASELINES:
+            for mode in BASE_MODES + BASELINES + GLIBC_SOFTWARE_MODES + GLIBC_LAM_MODES:
                 self.assertIn('526.blender_r', spec_benchmarks(manifest, mode))
 
     def test_llvm23_parest_expectations_cover_every_ptsan_mode(self):
