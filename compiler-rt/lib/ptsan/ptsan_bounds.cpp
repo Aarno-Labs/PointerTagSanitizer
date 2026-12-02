@@ -335,17 +335,24 @@ ptsan_get_constant_global_id(void *base, u64 sz, u64 alignment) {
   return ptsan_get_next_global_id(base, sz, alignment);
 }
 
-// We should not be making non-writable-according-to-elf memory
-// writable or else our global 'just overflow reads' scheme doesn't work
 extern "C" SANITIZER_INTERFACE_ATTRIBUTE void
-ptsan_check_mprotect(const void *address, u64 size, int protection) {
-  if (!(protection & PROT_WRITE) || !size) {
+ptsan_check_shared_constant_range(const void *address, u64 size,
+                                  const char *operation) {
+  if (!size) {
     return;
   }
 
-  // Callers pass the raw address used by the kernel.
-  const uptr begin = (uptr)address;
-  const uptr end = begin + size;
+  // ELF load segments can end within a page, but mapping changes affect whole
+  // pages. Compare the affected pages with the recorded segment byte ranges.
+  // Saturate on overflow so a malformed request cannot hide an overlap.
+  const uptr page_size = GetPageSizeCached();
+  const uptr begin = RoundDownTo((uptr)address, page_size);
+  uptr end = (uptr)address + size;
+  if (end < (uptr)address || end > ~(uptr)0 - (page_size - 1)) {
+    end = ~(uptr)0;
+  } else {
+    end = RoundUpTo(end, page_size);
+  }
 
   for (uptr index = 0; index < SharedConstantRangeCount; ++index) {
     const SharedConstantRange &range = SharedConstantRanges[index];
@@ -353,11 +360,18 @@ ptsan_check_mprotect(const void *address, u64 size, int protection) {
       continue;
     }
 
-    REPORT_ERROR("PTSan rejected successfully making shared constant memory "
-                 "writable: [0x%zx, 0x%zx) overlaps "
+    REPORT_ERROR("PTSan rejected unsupported %s before syscall: "
+                 "[0x%zx, 0x%zx) overlaps shared constant memory "
                  "[0x%zx, 0x%zx)\n",
-                 begin, end, range.begin, range.end);
+                 operation, begin, end, range.begin, range.end);
     internal__exit(1);
+  }
+}
+
+extern "C" SANITIZER_INTERFACE_ATTRIBUTE void
+ptsan_check_mprotect(const void *address, u64 size, int protection) {
+  if (protection & PROT_WRITE) {
+    ptsan_check_shared_constant_range(address, size, "mprotect");
   }
 }
 
@@ -560,8 +574,7 @@ PTSanID ptsan_get_repeatable_alloca_id(void *base, u64 size, u64 alignment) {
 
 extern "C" SANITIZER_INTERFACE_ATTRIBUTE
 void ptsan_validate_munmap(const void *address, u64 size) {
-  // Callers validate only after Linux accepts the request. Keep this guard for
-  // defensive use even though Linux rejects zero-length munmap requests.
+  // Linux rejects zero-length munmap requests without changing the mapping.
   if (size == 0) {
     return;
   }
@@ -579,8 +592,8 @@ void ptsan_validate_munmap(const void *address, u64 size) {
     return;
   }
 
-  REPORT_ERROR("PTSan rejected successful unsupported munmap: nonempty ranges "
-               "must exactly match one tracked mmap allocation\n");
+  REPORT_ERROR("PTSan rejected unsupported munmap before syscall: nonempty "
+               "ranges must exactly match one tracked mmap allocation\n");
   internal__exit(1);
 }
 

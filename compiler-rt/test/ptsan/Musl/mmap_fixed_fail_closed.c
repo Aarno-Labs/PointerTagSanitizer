@@ -6,8 +6,8 @@
 // MAP_FIXED can discard storage underlying multiple PTSan allocations, and
 // PTSan cannot enumerate every allocation ID that must be retired. This test
 // uses the simplest case--replacement of one directly tracked mmap--and checks
-// that PTSan rejects the successful operation in every mode. Ordinary syscall
-// failures and MAP_FIXED_NOREPLACE remain supported.
+// that PTSan rejects it before the syscall in every mode. MAP_FIXED_NOREPLACE
+// remains supported.
 //
 // RUN: %ptsan_musl_nonstrict -fno-sanitize=ptsan -Wall -Wextra -Werror -c %S/Inputs/mmap_fixed_in_libc.c -o %t.helper.o
 // RUN: %ptsan_musl_nonstrict -Wall -Wextra -Werror -o %t.nonstrict %s %t.helper.o
@@ -19,7 +19,7 @@
 // RUN: %ptsan_musl_id32_strict -Wall -Wextra -Werror -o %t.id32 %s %t.helper.o
 // RUN: not %run %t.id32 2>&1 | FileCheck %s
 //
-// CHECK: PTSan rejected successful unsupported MAP_FIXED
+// CHECK: PTSan rejected unsupported MAP_FIXED before syscall
 
 #define _GNU_SOURCE
 
@@ -37,13 +37,6 @@ int main(void) {
                        MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
   if (mapping == MAP_FAILED)
     return 1;
-
-  errno = 0;
-  void *failed = mmap((char *)mapping + 1, page_size,
-                      PROT_READ | PROT_WRITE,
-                      MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0);
-  if (failed != MAP_FAILED || errno != EINVAL)
-    return 2;
 
   ptsan_test_enter_libc();
   void *replacement = mmap(mapping, page_size, PROT_READ | PROT_WRITE,

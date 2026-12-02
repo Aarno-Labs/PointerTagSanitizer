@@ -6,11 +6,11 @@
 // RUN: %clang_ptsan -o %t %s
 // RUN: not %run %t 2>&1 | FileCheck %s
 // RUN: not %run %t pkey 2>&1 | FileCheck %s
-// CHECK: PTSan rejected successfully making shared constant memory writable
+// Even a kernel-invalid request is rejected before it could change the range.
+// CHECK: PTSan rejected unsupported {{(pkey_)?mprotect}} before syscall
 
 #define _GNU_SOURCE
 
-#include <errno.h>
 #include <stdint.h>
 #include <sys/mman.h>
 #include <sys/syscall.h>
@@ -37,22 +37,10 @@ int main(int argc, char **argv) {
   void *page = (void *)(address & ~((uintptr_t)page_size - 1));
   const int use_pkey = argc > 1 && argv[1][0] == 'p';
 
-  errno = 0;
-  int failed;
   if (use_pkey) {
-    failed = (int)syscall(SYS_pkey_mprotect, (char *)page + 1,
-                          (size_t)page_size, PROT_READ | PROT_WRITE, -1);
-  } else {
-    failed = mprotect((char *)page + 1, (size_t)page_size,
-                      PROT_READ | PROT_WRITE);
+    return syscall(SYS_pkey_mprotect, (char *)page + 1, (size_t)page_size,
+                   PROT_READ | PROT_WRITE, -1);
   }
-  if (failed != -1 || errno != EINVAL) {
-    return 2;
-  }
-
-  if (use_pkey) {
-    return syscall(SYS_pkey_mprotect, page, (size_t)page_size,
-                   PROT_READ | PROT_WRITE, -1) != 0;
-  }
-  return mprotect(page, (size_t)page_size, PROT_READ | PROT_WRITE) != 0;
+  return mprotect((char *)page + 1, (size_t)page_size,
+                  PROT_READ | PROT_WRITE);
 }

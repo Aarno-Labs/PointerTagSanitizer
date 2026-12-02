@@ -41,6 +41,7 @@
 #include <getopt.h>
 #include <sys/ioctl.h>
 #include <sys/mman.h>
+#include <sys/shm.h>
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <sys/wait.h>
@@ -3320,52 +3321,69 @@ INTERCEPTOR(int, memfd_create, const char *name, unsigned int flags) {
 
 INTERCEPTOR(void *, mmap, void *addr, SIZE_T sz, int prot, int flags, int fd,
             off_t off) {
-  if (common_flags()->detect_write_exec)
+  if (common_flags()->detect_write_exec) {
     ReportMmapWriteExec(prot, flags);
-  if (!ptsan_initialized)
+  }
+  if (!ptsan_initialized) {
     return (void *)internal_mmap(addr, sz, prot, flags, fd, off);
-  if (ptsan_init_is_running)
+  }
+  if (ptsan_init_is_running) {
     return REAL(mmap)(addr, sz, prot, flags, fd, off);
+  }
   ENSURE_PTSAN_INITED();
+  if (flags & MAP_FIXED) {
+    ptsan_check_shared_constant_range(clear_id(addr), sz, "MAP_FIXED");
+  }
   void *out;
   {
     InLibcGuard _ig;
     out = REAL(mmap)(clear_id(addr), sz, prot, flags, fd, off);
   }
-  if (out == MAP_FAILED)
+  if (out == MAP_FAILED) {
     return out;
+  }
   return tag_with_next_id(out, RoundUpTo(sz, GetPageSizeCached()), FREE_TY::MMAP,
                           GetPageSizeCached());
 }
 
 INTERCEPTOR(void *, mmap64, void *addr, SIZE_T sz, int prot, int flags, int fd,
             off64_t off) {
-  if (common_flags()->detect_write_exec)
+  if (common_flags()->detect_write_exec) {
     ReportMmapWriteExec(prot, flags);
-  if (!ptsan_initialized)
+  }
+  if (!ptsan_initialized) {
     return (void *)internal_mmap(addr, sz, prot, flags, fd, off);
-  if (ptsan_init_is_running)
+  }
+  if (ptsan_init_is_running) {
     return REAL(mmap64)(addr, sz, prot, flags, fd, off);
+  }
   ENSURE_PTSAN_INITED();
+  if (flags & MAP_FIXED) {
+    ptsan_check_shared_constant_range(clear_id(addr), sz, "MAP_FIXED");
+  }
   void *out;
   {
     InLibcGuard _ig;
     out = REAL(mmap64)(clear_id(addr), sz, prot, flags, fd, off);
   }
-  if (out == MAP_FAILED)
+  if (out == MAP_FAILED) {
     return out;
+  }
   return tag_with_next_id(out, RoundUpTo(sz, GetPageSizeCached()), FREE_TY::MMAP,
                           GetPageSizeCached());
 }
 
 INTERCEPTOR(int, munmap, void *addr, SIZE_T sz) {
-  if (!ptsan_initialized)
+  if (!ptsan_initialized) {
     return (int)internal_munmap(addr, sz);
-  if (ptsan_init_is_running)
+  }
+  if (ptsan_init_is_running) {
     return REAL(munmap)(addr, sz);
+  }
   ENSURE_PTSAN_INITED();
   // Decode while the ID still belongs to this mapping.
   void *raw = clear_id(addr);
+  ptsan_check_shared_constant_range(raw, sz, "munmap");
   ptsan_validate_allocation(addr, FREE_TY::MMAP);
   int result;
   {
@@ -3378,23 +3396,63 @@ INTERCEPTOR(int, munmap, void *addr, SIZE_T sz) {
   return result;
 }
 
+#if SANITIZER_LINUX
+INTERCEPTOR(void *, shmat, int shmid, const void *address, int flags) {
+  if (flags & SHM_REMAP) {
+    Report("PTSan does not support SHM_REMAP attachments\n");
+    internal__exit(1);
+  }
+  return REAL(shmat)(shmid, address, flags);
+}
+#endif
+
+#if SANITIZER_LINUX
+INTERCEPTOR(void *, mremap, void *old_address, SIZE_T old_size,
+            SIZE_T new_size, int flags, ...) {
+  void *new_address = nullptr;
+  if (flags & MREMAP_FIXED) {
+    va_list args;
+    va_start(args, flags);
+    new_address = va_arg(args, void *);
+    va_end(args);
+  }
+  if (!ptsan_initialized) {
+    return (void *)internal_mremap(old_address, old_size, new_size, flags,
+                                   new_address);
+  }
+  if (!ptsan_init_is_running) {
+    ptsan_check_shared_constant_range(clear_id(old_address), old_size,
+                                      "mremap");
+    if (flags & MREMAP_FIXED) {
+      ptsan_check_shared_constant_range(clear_id(new_address), new_size,
+                                        "mremap");
+    }
+  }
+  if (flags & MREMAP_FIXED) {
+    return REAL(mremap)(old_address, old_size, new_size, flags, new_address);
+  }
+  return REAL(mremap)(old_address, old_size, new_size, flags);
+}
+#endif
+
 INTERCEPTOR(int, mprotect, void *addr, SIZE_T sz, int prot) {
-  if (common_flags()->detect_write_exec)
+  if (common_flags()->detect_write_exec) {
     ReportMmapWriteExec(prot, 0);
-  if (!ptsan_initialized)
+  }
+  if (!ptsan_initialized) {
     return (int)internal_mprotect(addr, sz, prot);
-  if (ptsan_init_is_running)
+  }
+  if (ptsan_init_is_running) {
     return REAL(mprotect)(addr, sz, prot);
+  }
   ENSURE_PTSAN_INITED();
-  MprotectMallocZones(addr, prot);
   void *raw = clear_id(addr);
+  ptsan_check_mprotect(raw, sz, prot);
+  MprotectMallocZones(addr, prot);
   int result;
   {
     InLibcGuard _ig;
     result = REAL(mprotect)(raw, sz, prot);
-  }
-  if (result == 0) {
-    ptsan_check_mprotect(raw, sz, prot);
   }
   return result;
 }
@@ -3406,13 +3464,13 @@ INTERCEPTOR(int, pkey_mprotect, void *address, SIZE_T size, int protection,
   }
   ENSURE_PTSAN_INITED();
   void *raw = clear_id(address);
+  if (protection & PROT_WRITE) {
+    ptsan_check_shared_constant_range(raw, size, "pkey_mprotect");
+  }
   int result;
   {
     InLibcGuard _ig;
     result = REAL(pkey_mprotect)(raw, size, protection, key);
-  }
-  if (result == 0) {
-    ptsan_check_mprotect(raw, size, protection);
   }
   return result;
 }
@@ -4045,6 +4103,10 @@ void __ptsan::InitializeLibCHeaderInterceptors() {
   INTERCEPT_FUNCTION(mmap);
   INTERCEPT_FUNCTION(mmap64);
   INTERCEPT_FUNCTION(munmap);
+#if SANITIZER_LINUX
+  INTERCEPT_FUNCTION(shmat);
+  INTERCEPT_FUNCTION(mremap);
+#endif
   INTERCEPT_FUNCTION(mprotect);
   INTERCEPT_FUNCTION(pkey_mprotect);
 }

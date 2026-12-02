@@ -527,10 +527,16 @@ static sptr SYSCALL_HANDLER(mmap)(const SyscallExecutor &executor,
   // The one supported internal operation is recognized by its complete
   // mallocng guard-page shape above. In particular, ptsan_in_libc alone does
   // not authorize MAP_FIXED.
-  const bool reject_successful_fixed =
-      (flags & MAP_FIXED) &&
-      !isMuslMallocngGuardMapping(requested_address, size, protection, flags,
-                                 fd, offset);
+  if (flags & MAP_FIXED) {
+    ptsan_check_shared_constant_range(clear_id(requested_address), size,
+                                      "MAP_FIXED");
+    if (!isMuslMallocngGuardMapping(requested_address, size, protection, flags,
+                                   fd, offset)) {
+      Report("PTSan rejected unsupported MAP_FIXED before syscall: cannot "
+             "account for every allocation whose storage may be replaced\n");
+      internal__exit(1);
+    }
+  }
 
   const sptr result =
       executor(SYS_mmap, (sptr)clear_id(requested_address), (sptr)size,
@@ -539,12 +545,6 @@ static sptr SYSCALL_HANDLER(mmap)(const SyscallExecutor &executor,
   if (internal_iserror((uptr)result)) {
     return result;
   }
-  if (reject_successful_fixed) {
-    Report("PTSan rejected successful unsupported MAP_FIXED: cannot account "
-           "for every allocation whose storage may have been replaced\n");
-    internal__exit(1);
-  }
-
   // Backing mappings have independent IDs even when malloc will subsequently
   // assign a narrower ID to an allocation within this memory. The mapping
   // covers whole pages; the malloc ID still covers only the requested object.
@@ -560,13 +560,11 @@ static sptr SYSCALL_HANDLER(mmap)(const SyscallExecutor &executor,
 static sptr SYSCALL_HANDLER(munmap)(const SyscallExecutor &executor,
                                     void *address,
                                     uptr size) {
+  ptsan_check_shared_constant_range(clear_id(address), size, "munmap");
+  ptsan_validate_munmap(address, size);
   const sptr result =
       executor(SYS_munmap, (sptr)clear_id(address), (sptr)size, 0, 0, 0, 0);
   if (result == 0) {
-    // A successful partial, tagless, or cross-object unmap can invalidate
-    // storage without retiring the corresponding IDs. Failed requests retain
-    // the kernel's normal error behavior and leave metadata unchanged.
-    ptsan_validate_munmap(address, size);
     ptsan_retire_mmap_if_exact(address, size);
   }
   return result;
@@ -580,6 +578,8 @@ static sptr SYSCALL_HANDLER(mremap)(const SyscallExecutor &executor,
     Report("PTSan does not support this mremap operation\n");
     internal__exit(1);
   }
+
+  ptsan_check_shared_constant_range(clear_id(old_address), old_size, "mremap");
 
   const PTSanID old_id = get_id(old_address);
   if (!old_id || isDefaultID(old_id)) {
@@ -981,11 +981,9 @@ static sptr SYSCALL_HANDLER(mprotect)(const SyscallExecutor &executor,
                                       void *address,
                                       size_t length, int protection) {
   address = clear_id(address);
+  ptsan_check_mprotect(address, length, protection);
   const sptr result = executor(SYS_mprotect, (sptr)address, (sptr)length,
                                (sptr)protection, 0, 0, 0);
-  if (result == 0) {
-    ptsan_check_mprotect(address, length, protection);
-  }
   return result;
 }
 
@@ -993,11 +991,11 @@ static sptr SYSCALL_HANDLER(pkey_mprotect)(const SyscallExecutor &executor,
                                            void *address, size_t length,
                                            int protection, int key) {
   address = clear_id(address);
+  if (protection & PROT_WRITE) {
+    ptsan_check_shared_constant_range(address, length, "pkey_mprotect");
+  }
   const sptr result = executor(SYS_pkey_mprotect, (sptr)address, (sptr)length,
                                (sptr)protection, (sptr)key, 0, 0);
-  if (result == 0) {
-    ptsan_check_mprotect(address, length, protection);
-  }
   return result;
 }
 

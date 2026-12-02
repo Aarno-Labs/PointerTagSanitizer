@@ -31,7 +31,7 @@
 // INVALID-FREE: {{PT[Ss]an found .*free}}
 // STALE: STALE-READY
 // STALE: Found bad
-// FAIL-CLOSED: PTSan rejected successful unsupported munmap
+// FAIL-CLOSED: PTSan rejected unsupported munmap before syscall
 //
 // RUN: %ptsan_musl_id32_strict -Wall -Wextra -Werror -o %t.id32 %s
 // RUN: %run %t.id32 valid-free
@@ -173,18 +173,8 @@ static int testFailedUnmaps(bool use_syscall) {
   checkLiveBounds(mapping_id, (const void *)mapping, mapping_size);
   mapping[0] = 3;
 
-  // An unsupported pointer shape must still reach Linux when the request is
-  // invalid. In particular, do not replace EINVAL with a PTSan termination.
-  errno = 0;
-  if (unmapMemory(use_syscall, (char *)mapping + 1, page_size) != -1 ||
-      errno != EINVAL) {
-    return 4;
-  }
-  checkLiveBounds(mapping_id, (const void *)mapping, mapping_size);
-  mapping[0] = 4;
-
   if (unmapMemory(use_syscall, (void *)mapping, mapping_size) != 0) {
-    return 5;
+    return 4;
   }
   checkRetiredBounds(mapping_id);
   return 0;

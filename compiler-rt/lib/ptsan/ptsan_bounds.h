@@ -89,8 +89,14 @@ PTSanID ptsan_get_next_global_id(void *base, u64 sz, u64 alignment = 1);
 extern SANITIZER_INTERFACE_ATTRIBUTE PTSanID
 ptsan_get_constant_global_id(void *base, u64 sz, u64 alignment = 1);
 
-// Successful permission changes which make a shared constant range writable
-// are unsupported: existing pointers cannot be retagged to narrower IDs.
+// Reject mapping changes which overlap a shared constant range before the
+// kernel can invalidate its permanent ID.
+extern SANITIZER_INTERFACE_ATTRIBUTE void
+ptsan_check_shared_constant_range(const void *address, u64 size,
+                                  const char *operation);
+
+// Making a shared constant range writable is unsupported: existing pointers
+// cannot be retagged to narrower IDs.
 extern SANITIZER_INTERFACE_ATTRIBUTE void
 ptsan_check_mprotect(const void *address, u64 size, int protection);
 
@@ -141,6 +147,7 @@ void ptsan_mark_ptr_freed(void *ptr, FREE_TY freeType);
 extern SANITIZER_INTERFACE_ATTRIBUTE
 void ptsan_validate_allocation(const void *ptr, FREE_TY expectedType);
 
+// Validate before the syscall; retire metadata only after it succeeds.
 extern SANITIZER_INTERFACE_ATTRIBUTE
 void ptsan_validate_munmap(const void *address, u64 size);
 
