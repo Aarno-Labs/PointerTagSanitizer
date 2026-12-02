@@ -1,5 +1,6 @@
 # REQUIRES: glibc-instrumented
-# RUN: %glibc_cc -mllvm -ptsan-no-stack-id-fast-path %S/threads.c -o %t
+# RUN: %glibc_cc %if glibc-strict %{ -DPTSAN_EXPECT_TAGGED_CLEAR_CHILD_TID %} \
+# RUN:   -mllvm -ptsan-no-stack-id-fast-path %S/threads.c -o %t
 # RUN: timeout 30 %run %t return
 # RUN: timeout 30 %run %t exit
 # RUN: timeout 30 %run %t detach

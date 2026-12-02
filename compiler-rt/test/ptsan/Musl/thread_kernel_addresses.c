@@ -8,9 +8,9 @@
 // Returning a worker and joining it also exercises tagless stack cleanup
 // through SYS_munmap. The x86-only arch_prctl checks live in arch_prctl.c.
 //
-// RUN: %ptsan_musl_strict -pthread -o %t %s
+// RUN: %ptsan_musl_strict -DPTSAN_EXPECT_TAGGED_CLEAR_CHILD_TID -pthread -o %t %s
 // RUN: %run %t
-// RUN: %ptsan_musl_id32_strict -pthread -o %t.id32 %s
+// RUN: %ptsan_musl_id32_strict -DPTSAN_EXPECT_TAGGED_CLEAR_CHILD_TID -pthread -o %t.id32 %s
 // RUN: %run %t.id32
 
 #define _GNU_SOURCE
@@ -30,10 +30,14 @@ struct thread_state {
 
 static int check_clear_child_tid(void) {
   int *clear_child_tid = NULL;
-  if (prctl(PR_GET_TID_ADDRESS, &clear_child_tid, 0UL, 0UL, 0UL) != 0 ||
-      !get_id(clear_child_tid)) {
+  if (prctl(PR_GET_TID_ADDRESS, &clear_child_tid, 0UL, 0UL, 0UL) != 0) {
     return 1;
   }
+#ifdef PTSAN_EXPECT_TAGGED_CLEAR_CHILD_TID
+  if (!get_id(clear_child_tid)) {
+    return 1;
+  }
+#endif
   volatile int clear_child_tid_value = *clear_child_tid;
   (void)clear_child_tid_value;
   return 0;

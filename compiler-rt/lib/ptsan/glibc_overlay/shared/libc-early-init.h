@@ -34,6 +34,7 @@ extern void ptsan_dynamic_initialize(void (*)(int), void *(*)(const char *),
                                      __typeof(__clone_internal) *,
                                      __typeof(__syscall_cancel_arch) *,
                                      const struct dl_phdr_info *);
+extern void ptsan_dynamic_set_clear_child_tid(void *);
 extern void *ptsan_dynamic_loader_globals(void *, size_t, void *, size_t);
 static void *ptsan_rtld_proxy;
 // Keep the checked body out of the native entry before instrumentation.
@@ -97,7 +98,7 @@ __libc_early_init(_Bool initial) {
                            __clone_internal, __syscall_cancel_arch, &libc_info);
   ptsan_register_signal_entries(__start_ptsan_signal_entries,
                                 __stop_ptsan_signal_entries);
-  ptsan_glibc_init_main_thread();
+  ptsan_dynamic_set_clear_child_tid(ptsan_glibc_init_main_thread());
   ptsan_checked_early_init(initial);
 }
 #define __libc_early_init ptsan_checked_early_init

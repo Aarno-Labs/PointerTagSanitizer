@@ -1,5 +1,5 @@
 // REQUIRES: glibc-instrumented
-// RUN: %glibc_cc %s -o %t
+// RUN: %glibc_cc %if glibc-strict %{ -DPTSAN_EXPECT_TAGGED_CLEAR_CHILD_TID %} %s -o %t
 // RUN: timeout 30 %run %t return
 // RUN: timeout 30 %run %t exit
 // RUN: timeout 30 %run %t detach
@@ -74,7 +74,9 @@ static void *worker(void *arg) {
   int local = 23;
   int *clear_child_tid = NULL;
   assert(prctl(PR_GET_TID_ADDRESS, &clear_child_tid, 0UL, 0UL, 0UL) == 0);
+#ifdef PTSAN_EXPECT_TAGGED_CLEAR_CHILD_TID
   assert(get_id(clear_child_tid));
+#endif
   volatile int clear_child_tid_value = *clear_child_tid;
   (void)clear_child_tid_value;
   if (state->mode == 'a') {

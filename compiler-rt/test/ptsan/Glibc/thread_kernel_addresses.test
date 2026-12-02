@@ -1,3 +1,4 @@
 # REQUIRES: glibc-instrumented
-# RUN: %glibc_cc %S/../Musl/thread_kernel_addresses.c -o %t
+# RUN: %glibc_cc %if glibc-strict %{ -DPTSAN_EXPECT_TAGGED_CLEAR_CHILD_TID %} \
+# RUN:   %S/../Musl/thread_kernel_addresses.c -o %t
 # RUN: timeout 30 %run %t

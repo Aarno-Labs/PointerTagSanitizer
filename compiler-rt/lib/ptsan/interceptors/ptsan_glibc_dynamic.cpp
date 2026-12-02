@@ -69,6 +69,12 @@ extern "C" void ptsan_dynamic_initialize(void (*libc_globals)(int),
   __ptsan_finish_instrumented_libc_init();
 }
 
+// The loader installed the main thread's clear-child-TID address before PTSan
+// initialization. Record the ID recovered by the checked libc startup path.
+extern "C" void ptsan_dynamic_set_clear_child_tid(void *address) {
+  GetCurrentThread()->ClearChildTidID = get_id(address);
+}
+
 extern "C" char **ptsan_glibc_copy_arguments(int, char **, char **, char ***);
 static char **NativeArgv;
 extern "C" void ptsan_dynamic_arguments(int argc, char **argv, char **envp,
