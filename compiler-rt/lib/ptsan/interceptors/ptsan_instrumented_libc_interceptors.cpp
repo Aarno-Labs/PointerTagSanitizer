@@ -53,6 +53,10 @@ extern "C" SANITIZER_INTERFACE_ATTRIBUTE void ptsan_enable_libc_instr() {
 
 namespace __ptsan {
 void InitializeInterceptors() {}
+#ifdef PTSAN_GLIBC_INTERCEPTION
+char *muslMemmem(const char *haystack, uptr haystack_size,
+                 const char *needle, uptr needle_size);
+#endif
 } // namespace __ptsan
 
 #ifdef PTSAN_MUSL_INTERCEPTION
@@ -82,7 +86,9 @@ DECLARE_REAL(char *, __stpcpy, char *dest, const char *source)
 DECLARE_REAL(uptr, strlcpy, char *dest, const char *source, uptr size)
 DECLARE_REAL(char *, stpncpy, char *dest, const char *source, uptr size)
 DECLARE_REAL(char *, __stpncpy, char *dest, const char *source, uptr size)
+#ifdef PTSAN_MUSL_INTERCEPTION
 DECLARE_REAL(char *, strstr, const char *haystack, const char *needle)
+#endif
 DECLARE_REAL(NORETURN void, longjmp, jmp_buf environment, int value)
 DECLARE_REAL(NORETURN void, _longjmp, jmp_buf environment, int value)
 DECLARE_REAL(NORETURN void, siglongjmp, sigjmp_buf environment, int value)
@@ -1222,11 +1228,23 @@ extern "C" SANITIZER_INTERFACE_ATTRIBUTE char *__wrap_strchr(const char *source,
 extern "C" SANITIZER_INTERFACE_ATTRIBUTE char *
 __wrap_strstr(const char *haystack, const char *needle) {
   const uptr needle_length = __wrap_strlen(needle);
-  if (needle_length == 0)
+  if (needle_length == 0) {
     return (char *)haystack;
-  if (__wrap_strlen(haystack) < needle_length)
+  }
+  const uptr haystack_length = __wrap_strlen(haystack);
+  if (haystack_length < needle_length) {
     return nullptr;
+  }
+#ifdef PTSAN_GLIBC_INTERCEPTION
+  // glibc's strstr IFUNC can select either native assembly or instrumented C,
+  // and its assembly implementation can jump back into C. Both strings have
+  // been checked above, so search their untagged bounded ranges locally.
+  return copy_id(muslMemmem(clear_id(haystack), haystack_length,
+                            clear_id(needle), needle_length),
+                 haystack);
+#else
   return REAL(strstr)(haystack, needle);
+#endif
 }
 
 DECLARE_REAL(void *, memrchr, const void *source, int character, uptr size)

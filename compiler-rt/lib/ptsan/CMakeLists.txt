@@ -50,6 +50,8 @@ if(COMPILER_RT_PTSAN_USE_INSTRUMENTED_LIBC)
     interceptors/ptsan_instrumented_libc_interceptors.cpp ptsan_signal.cpp)
   if(COMPILER_RT_PTSAN_LIBC STREQUAL "musl")
     list(APPEND PTSAN_RTL_SOURCES ptsan_musl_internal.c)
+  else()
+    list(APPEND PTSAN_RTL_SOURCES interceptors/ptsan_musl_memmem.cpp)
   endif()
 else()
   list(APPEND PTSAN_RTL_SOURCES
