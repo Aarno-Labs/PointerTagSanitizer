@@ -133,8 +133,9 @@ extern const ptsan_global_initializer __stop_ptsan_global_init[]
     __attribute__((weak, visibility("hidden")));
 }
 
-static void initializeGlobals(void (*additional)(int) = nullptr) {
-  InitializeSharedConstantRanges();
+static void initializeGlobals(void (*additional)(int) = nullptr,
+                              const dl_phdr_info *libc_info = nullptr) {
+  InitializeSharedConstantRanges(libc_info);
   for (auto *module = __start_ptsan_global_init;
        module != __stop_ptsan_global_init; ++module)
     module->externs();
@@ -154,9 +155,10 @@ static void initializeGlobals(void (*additional)(int) = nullptr) {
 
 #ifdef PTSAN_GLIBC_INTERCEPTION
 extern "C" SANITIZER_INTERFACE_ATTRIBUTE void
-ptsan_glibc_initialize_globals(void (*libc_globals)(int)) {
+ptsan_glibc_initialize_globals(void (*libc_globals)(int),
+                               const dl_phdr_info *libc_info) {
   __ptsan_init_ids();
-  initializeGlobals(libc_globals);
+  initializeGlobals(libc_globals, libc_info);
 }
 #endif
 

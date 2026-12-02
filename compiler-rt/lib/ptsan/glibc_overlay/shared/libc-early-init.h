@@ -32,7 +32,8 @@ extern const char __stop_ptsan_signal_entries[]
 extern void ptsan_register_signal_entries(const void *, const void *);
 extern void ptsan_dynamic_initialize(void (*)(int), void *(*)(const char *),
                                      __typeof(__clone_internal) *,
-                                     __typeof(__syscall_cancel_arch) *);
+                                     __typeof(__syscall_cancel_arch) *,
+                                     const struct dl_phdr_info *);
 extern void *ptsan_dynamic_loader_globals(void *, size_t, void *, size_t);
 static void *ptsan_rtld_proxy;
 // Keep the checked body out of the native entry before instrumentation.
@@ -85,8 +86,15 @@ ptsan_libc_native_lookup(const char *name) {
 
 __attribute__((disable_sanitizer_instrumentation, noinline)) void
 __libc_early_init(_Bool initial) {
+  // The main namespace's libc map exists before TLS and remains loaded.
+  const struct link_map *libc_map = GL(dl_ns)[LM_ID_BASE].libc_map;
+  struct dl_phdr_info libc_info = {
+      .dlpi_addr = libc_map->l_addr,
+      .dlpi_phdr = libc_map->l_phdr,
+      .dlpi_phnum = libc_map->l_phnum,
+  };
   ptsan_dynamic_initialize(ptsan_libc_globals, ptsan_libc_native_lookup,
-                           __clone_internal, __syscall_cancel_arch);
+                           __clone_internal, __syscall_cancel_arch, &libc_info);
   ptsan_register_signal_entries(__start_ptsan_signal_entries,
                                 __stop_ptsan_signal_entries);
   ptsan_glibc_init_main_thread();

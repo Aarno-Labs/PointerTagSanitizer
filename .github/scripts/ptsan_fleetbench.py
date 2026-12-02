@@ -49,15 +49,9 @@ ID16_EXHAUSTION_CASES = {
     'cord': ('BM_CORD_Fleet',),
     'rpc': ('BM_RPC_Fleet/process_time',),
 }
-GLIBC_ID16_EXHAUSTION_CASES = {
-    **ID16_EXHAUSTION_CASES,
-    # Shared glibc also exhausted its ID pool in compression in CI.
-    'compression': ('BM_COMPRESSION_Snappy_COMPRESS_Fleet',
-                    'BM_COMPRESSION_Snappy_DECOMPRESS_Fleet'),
-}
 EXPECTED_EXHAUSTION_CASES = {
     'musl-strict': ID16_EXHAUSTION_CASES,
-    'glibc-instrumented': GLIBC_ID16_EXHAUSTION_CASES,
+    'glibc-instrumented': ID16_EXHAUSTION_CASES,
 }
 DIAGNOSTICS = re.compile(
     r'^.*(?:Found bad |PTSan.*(?:ERROR|rejected|exhausted)|Failed (?:accept|connect|recv|send|bind|listen)'

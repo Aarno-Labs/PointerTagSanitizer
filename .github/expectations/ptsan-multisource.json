@@ -14,7 +14,7 @@
     "consumer-typeset produces a PTSan complaint in both musl modes.",
     "CLAMR requires a build failure belonging to its target directory, without matching individual objects or compiler diagnostics.",
     "LAM expectations were checked against CI revision 4da6f0531eda41adbc10e3573f9933f84e570aa1. Strict LAM additionally exhausts IDs in Bullet, 17-bintr, bh and bc; all other outcomes match the software-decoding expectations.",
-    "Strict shared-glibc expectations were checked against CI revision 7af437f60814c55bb93a9377cc9f719f9fb0d106. Non-exhaustion failures match host glibc except PENNANT, which exhausts IDs first. Software also exhausts in Bullet; LAM also exhausts in miniFE. Each extra failure had only the ID-exhaustion diagnostic and child exit 1."
+    "Strict shared-glibc expectations were checked against CI revision 7af437f60814c55bb93a9377cc9f719f9fb0d106. Non-exhaustion failures match host glibc except PENNANT, which exhausts IDs first. Local retests after sharing libc's read-only segments passed software Bullet and LAM miniFE."
   ],
   "rules": [
     {
@@ -193,16 +193,6 @@
         "Benchmarks/Olden/bh/bh",
         "Benchmarks/Ptrdist/bc/bc"
       ]
-    },
-    {
-      "category": "out-of-ids",
-      "configurations": ["glibc-instrumented"],
-      "tests": ["Benchmarks/Bullet/bullet"]
-    },
-    {
-      "category": "out-of-ids",
-      "configurations": ["glibc-instrumented-lam"],
-      "tests": ["Benchmarks/DOE-ProxyApps-C++/miniFE/miniFE"]
     },
     {
       "category": "other",

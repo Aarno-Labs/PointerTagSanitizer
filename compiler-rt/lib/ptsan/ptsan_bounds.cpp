@@ -161,9 +161,9 @@ struct SharedConstantRange {
   PTSanID id;
 };
 
-// Ordinary ELF executables have only a handful of load segments. Keep this
-// bootstrap state allocation-free and deliberately bounded: constants in any
-// excess non-writable segments simply take the exact per-global ID path.
+// The executable and startup libc have only a handful of load segments. Keep
+// this bootstrap state allocation-free and deliberately bounded: constants in
+// any excess non-writable segments take the exact per-global ID path.
 static constexpr uptr MaxSharedConstantRanges = 16;
 static SharedConstantRange SharedConstantRanges[MaxSharedConstantRanges];
 static uptr SharedConstantRangeCount;
@@ -211,10 +211,8 @@ static void initialize_stack_id_buckets() {
   }
 }
 
-// Callback to dl_iterate_phdr
-static int record_shared_constant_ranges(struct dl_phdr_info *info, size_t,
-                                         void *) {
-  // Both the host loader callback and musl's early ELF scan supply raw data.
+static void record_shared_constant_ranges(const dl_phdr_info *info) {
+  // The host loader and instrumented-libc bootstrap supply raw ELF data.
   const auto *phdrs = info->dlpi_phdr;
 
   for (uptr index = 0; index < info->dlpi_phnum; ++index) {
@@ -236,14 +234,20 @@ static int record_shared_constant_ranges(struct dl_phdr_info *info, size_t,
     range.id = ptsan_get_next_global_id((void *)begin, end - begin,
                                        GetPageSizeCached());
   }
-
-  // Both supported libcs visit the main executable first. Stop here: sharing
-  // for DSOs and their unload lifetime is not part of this implementation.
-  return 1;
 }
 
+#ifndef PTSAN_INSTRUMENTED_LIBC
+// The executable is first. Other DSOs can unload, and the range table has no
+// removal path.
+static int record_main_shared_constant_ranges(struct dl_phdr_info *info,
+                                              size_t, void *) {
+  record_shared_constant_ranges(info);
+  return 1;
+}
+#endif
+
 #ifdef PTSAN_INSTRUMENTED_LIBC
-void InitializeSharedConstantRanges() {
+void InitializeSharedConstantRanges(const dl_phdr_info *libc_info) {
   CHECK(SharedConstantRangeCount == 0);
   // Libc bootstrap cannot call instrumented dl_iterate_phdr before TLS.
   // Derive the load bias from the segment containing the linker-supplied
@@ -265,15 +269,19 @@ void InitializeSharedConstantRanges() {
     }
   }
   CHECK(found);
-  record_shared_constant_ranges(&info, sizeof(info), nullptr);
+  record_shared_constant_ranges(&info);
+  if (libc_info) {
+    record_shared_constant_ranges(libc_info);
+  }
 }
 #else
-void InitializeSharedConstantRanges() {
+void InitializeSharedConstantRanges(const dl_phdr_info *libc_info) {
   CHECK(SharedConstantRangeCount == 0);
+  CHECK(libc_info == nullptr);
   // Called before global proxy constructors. Proxies initially contain raw
   // addresses, and strict bounds are deferred until initialization finishes.
   // Any future dl_iterate_phdr interceptor must preserve this bootstrap call.
-  dl_iterate_phdr(record_shared_constant_ranges, nullptr);
+  dl_iterate_phdr(record_main_shared_constant_ranges, nullptr);
 }
 #endif
 

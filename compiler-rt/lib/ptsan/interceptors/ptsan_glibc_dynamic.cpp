@@ -13,13 +13,15 @@
 #include "ptsan_ptr_utils.h"
 #include "ptsan_thread.h"
 #include <dlfcn.h>
+#include <link.h>
 #include <locale.h>
 #include <malloc.h>
 #include <pthread.h>
 #include <sys/syscall.h>
 #include <sys/time.h>
 using namespace __ptsan;
-extern "C" void ptsan_glibc_initialize_globals(void (*)(int));
+extern "C" void ptsan_glibc_initialize_globals(void (*)(int),
+                                               const dl_phdr_info *);
 extern "C" void __ptsan_finish_instrumented_libc_init();
 extern "C" void *ptsan_dynamic_tag(void *base, size_t size) {
   return set_id(base, ptsan_get_next_global_id(base, size));
@@ -52,14 +54,15 @@ static void initializeNativeFunctions(void *(*lookup)(const char *));
 extern "C" void ptsan_dynamic_initialize(void (*libc_globals)(int),
                                          void *(*lookup)(const char *),
                                          decltype(native_clone) clone,
-                                         NativeCancel cancel) {
+                                         NativeCancel cancel,
+                                         const dl_phdr_info *libc_info) {
   native_clone = clone;
   native_cancel = cancel;
   initializeNativeFunctions(lookup);
   // Global initialization creates pointers that the checked libc will use.
   if (ClLAM)
     ptsan_enable_lam_u48();
-  ptsan_glibc_initialize_globals(libc_globals);
+  ptsan_glibc_initialize_globals(libc_globals, libc_info);
   PTSanThread::InitTLS();
   __ptsan_init();
   uselocale(LC_GLOBAL_LOCALE);
