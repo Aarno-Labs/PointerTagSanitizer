@@ -103,6 +103,12 @@
 #include <termios.h>
 #include <time.h>
 
+// PTSan supports x86-64 and AArch64, which use the generic number for this
+// post-4.18 syscall even when the build headers do not expose it.
+#ifndef SYS_openat2
+#define SYS_openat2 437
+#endif
+
 // Robust-unlock modifiers are newer than some supported build headers.
 #ifndef FUTEX_ROBUST_UNLOCK
 #define FUTEX_ROBUST_UNLOCK 512
@@ -2928,6 +2934,25 @@ static sptr SYSCALL_HANDLER(openat)(const SyscallExecutor &executor, int dirfd,
   return result;
 }
 
+#ifdef SYS_openat2
+static sptr SYSCALL_HANDLER(openat2)(const SyscallExecutor &executor, int dirfd,
+                                     const char *path, const void *how,
+                                     uptr size) {
+  // Linux rejects unsupported structure sizes before touching either pointer.
+  // Preserve those normal errors rather than validating an unread buffer.
+  constexpr uptr OpenHowVersion0Size = 3 * sizeof(u64);
+  if (size < OpenHowVersion0Size || size > GetPageSizeCached()) {
+    return executor(SYS_openat2, (sptr)dirfd, (sptr)path, (sptr)how,
+                    (sptr)size, 0, 0);
+  }
+
+  how = checkAndStrip(how, size);
+  path = checkAndStripCString(path);
+  return executor(SYS_openat2, (sptr)dirfd, (sptr)path, (sptr)how,
+                  (sptr)size, 0, 0);
+}
+#endif
+
 static sptr SYSCALL_HANDLER(wait4)(const SyscallExecutor &executor, int pid,
                                    int *status, int options,
                                    struct rusage *usage) {
@@ -4770,6 +4795,11 @@ sptr __ptsan::dispatchSyscall(const SyscallExecutor &executor, sptr number,
   case SYS_openat:
     return SYSCALL_HANDLER(openat)(executor, (int)a, (const char *)b, (int)c,
                                    (unsigned)d);
+#ifdef SYS_openat2
+  case SYS_openat2:
+    return SYSCALL_HANDLER(openat2)(executor, (int)a, (const char *)b,
+                                    (const void *)c, (uptr)d);
+#endif
 #ifdef SYS_poll
   case SYS_poll:
     return SYSCALL_HANDLER(poll)(executor, (struct pollfd *)a, (unsigned long)b,

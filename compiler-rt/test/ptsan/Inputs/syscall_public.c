@@ -20,6 +20,10 @@
 #include <time.h>
 #include <unistd.h>
 
+#ifndef SYS_openat2
+#define SYS_openat2 437
+#endif
+
 // Keep this test independent of the kernel headers in the musl sysroot.
 struct ptsan_iocb {
   uint64_t data;
@@ -41,6 +45,12 @@ struct ptsan_io_event {
   uint64_t control;
   int64_t result;
   int64_t result2;
+};
+
+struct ptsan_open_how {
+  uint64_t flags;
+  uint64_t mode;
+  uint64_t resolve;
 };
 
 static void test_aio_read(int bad_buffer, int use_pgetevents) {
@@ -132,6 +142,15 @@ int main(int argc, char **argv) {
     return 1;
   }
 
+  if (argc > 1 && strcmp(argv[1], "openat2-bad") == 0) {
+    char path[] = "/dev/null";
+    void *how = calloc(1, sizeof(struct ptsan_open_how) - 1);
+    assert(how);
+    syscall(SYS_openat2, AT_FDCWD, path, how,
+            sizeof(struct ptsan_open_how));
+    return 1;
+  }
+
   if (argc > 1) {
     char *buffer = malloc(4);
     assert(buffer);
@@ -172,6 +191,13 @@ int main(int argc, char **argv) {
   char path[] = "/dev/null";
   long fd = syscall(SYS_openat, AT_FDCWD, path, O_RDONLY, 0);
   assert(fd >= 0);
+  struct ptsan_open_how how = {.flags = O_RDONLY};
+  long openat2_fd = syscall(SYS_openat2, AT_FDCWD, path, &how, sizeof(how));
+  if (openat2_fd < 0) {
+    assert(errno == ENOSYS);
+  } else {
+    assert(syscall(SYS_close, openat2_fd) == 0);
+  }
   struct statx status;
   assert(syscall(SYS_statx, AT_FDCWD, path, 0, STATX_TYPE, &status) == 0);
   assert(syscall(SYS_close, fd) == 0);
