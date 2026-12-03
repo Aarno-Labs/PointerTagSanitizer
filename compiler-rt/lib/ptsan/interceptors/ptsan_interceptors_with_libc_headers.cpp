@@ -2269,14 +2269,11 @@ INTERCEPTOR(int, clone,
   ENSURE_PTSAN_INITED();
   InLibcGuard _ig;
 
-  PTSanThread *current_thread = GetCurrentThread();
   const bool track_child_tid =
       (flags & CLONE_CHILD_CLEARTID) &&
       (!(flags & CLONE_VM) || (flags & CLONE_VFORK));
-  PTSanID saved_child_tid_id = 0;
   if (track_child_tid) {
-    saved_child_tid_id = current_thread->ClearChildTidID;
-    current_thread->ClearChildTidID = get_id(ctid);
+    RememberKernelPointer(ctid);
   }
 
   int res = REAL(clone)(clear_id(fn),
@@ -2288,7 +2285,7 @@ INTERCEPTOR(int, clone,
                         clear_id(ctid));
 
   if (track_child_tid) {
-    current_thread->ClearChildTidID = saved_child_tid_id;
+    ForgetKernelPointer(ctid);
   }
 
   return res;

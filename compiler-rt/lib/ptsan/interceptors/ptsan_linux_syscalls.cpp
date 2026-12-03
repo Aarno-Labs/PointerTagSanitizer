@@ -17,11 +17,14 @@
 #include "../ptsan_ptr_utils.h"
 #include "../ptsan_thread.h"
 #include "../ptsan_signal.h"
+#include "ptsan_interceptors.h"
 #include "ptsan_linux_syscalls.h"
 
+#include "sanitizer_common/sanitizer_addrhashmap.h"
 #include "sanitizer_common/sanitizer_allocator_internal.h"
 #include "sanitizer_common/sanitizer_libc.h"
 #include "sanitizer_common/sanitizer_mutex.h"
+#include "sanitizer_common/sanitizer_placement_new.h"
 #include "sanitizer_common/sanitizer_platform_limits_posix.h"
 #if defined(__x86_64__)
 #include <asm/prctl.h>
@@ -52,6 +55,7 @@
 #include <net/if.h>
 #include <net/if_arp.h>
 
+#include <linux/aio_abi.h>
 #include <linux/blkzoned.h>
 #include <linux/ethtool.h>
 #include <linux/fiemap.h>
@@ -393,6 +397,105 @@ struct tms;
 
 using namespace __ptsan;
 using namespace __sanitizer;
+
+// Some kernel interfaces return an exact pointer previously passed by the
+// application. Remember its ID so the receiving syscall can restore the
+// application's pointer representation.
+using RememberedKernelPointerMap = AddrHashMap<atomic_uint32_t, 31051>;
+static RememberedKernelPointerMap *RememberedKernelPointers;
+alignas(alignof(RememberedKernelPointerMap)) static char
+    RememberedKernelPointersStorage[sizeof(RememberedKernelPointerMap)];
+
+void __ptsan::InitializeLinuxSyscallState() {
+  CHECK(!RememberedKernelPointers);
+  RememberedKernelPointers = new (RememberedKernelPointersStorage)
+      RememberedKernelPointerMap();
+}
+
+void __ptsan::RememberKernelPointer(const void *pointer) {
+  const uptr address = (uptr)clear_id(pointer);
+  if (!address) {
+    return;
+  }
+  ScopedSignalBlock block;
+  RememberedKernelPointerMap::Handle remembered(
+      RememberedKernelPointers, address);
+  atomic_store(remembered.operator->(), (u32)get_id(pointer),
+               memory_order_release);
+}
+
+static bool findRememberedKernelPointer(uptr address, PTSanID *id) {
+  if (!address) {
+    return false;
+  }
+  ScopedSignalBlock block;
+  RememberedKernelPointerMap::Handle remembered(
+      RememberedKernelPointers, address, /*remove=*/false, /*create=*/false);
+  if (!remembered.exists()) {
+    return false;
+  }
+  *id = (PTSanID)atomic_load(remembered.operator->(), memory_order_acquire);
+  return true;
+}
+
+static bool takeRememberedKernelPointer(uptr address, PTSanID *id) {
+  if (!address) {
+    return false;
+  }
+  ScopedSignalBlock block;
+  RememberedKernelPointerMap::Handle remembered(
+      RememberedKernelPointers, address, /*remove=*/true, /*create=*/false);
+  if (!remembered.exists()) {
+    return false;
+  }
+  *id = (PTSanID)atomic_load(remembered.operator->(), memory_order_acquire);
+  return true;
+}
+
+void __ptsan::ForgetKernelPointer(const void *pointer) {
+  PTSanID unused_id;
+  takeRememberedKernelPointer((uptr)clear_id(pointer), &unused_id);
+}
+
+static sptr rawSyscall3(sptr number, sptr argument1, sptr argument2,
+                        sptr argument3) {
+#if defined(__x86_64__)
+  sptr result;
+  __asm__ volatile("syscall"
+                   : "=a"(result)
+                   : "a"(number), "D"(argument1), "S"(argument2),
+                     "d"(argument3)
+                   : "rcx", "r11", "memory", "cc");
+  return result;
+#elif defined(__aarch64__)
+  register sptr x8 __asm__("x8") = number;
+  register sptr x0 __asm__("x0") = argument1;
+  register sptr x1 __asm__("x1") = argument2;
+  register sptr x2 __asm__("x2") = argument3;
+  __asm__ volatile("svc #0"
+                   : "=r"(x0)
+                   : "r"(x8), "0"(x0), "r"(x1), "r"(x2)
+                   : "memory");
+  return x0;
+#endif
+}
+
+void __ptsan::ForgetCurrentThreadKernelPointers() {
+  int *clear_child_tid = nullptr;
+  sptr result = rawSyscall3(SYS_prctl, PR_GET_TID_ADDRESS,
+                            (sptr)&clear_child_tid, 0);
+  if (!internal_iserror((uptr)result)) {
+    ForgetKernelPointer(clear_child_tid);
+  }
+
+  struct robust_list_head *robust_list = nullptr;
+  uptr robust_list_size = 0;
+  result = rawSyscall3(SYS_get_robust_list, 0, (sptr)&robust_list,
+                       (sptr)&robust_list_size);
+  if (!internal_iserror((uptr)result)) {
+    ForgetKernelPointer(robust_list);
+  }
+}
 
 //===----------------------------------------------------------------------===//
 // Shared checking and dispatch utilities
@@ -789,8 +892,7 @@ static sptr SYSCALL_HANDLER(clone)(const SyscallExecutor &executor,
     child_tid = (sptr)raw_child_tid;
     const sptr result = executor(SYS_clone, a, b, c, d, e, f);
     if (result == 0) {
-      PTSanThread *thread = GetCurrentThread();
-      thread->ClearChildTidID = get_id(tagged_child_tid);
+      RememberKernelPointer(tagged_child_tid);
     }
     return result;
   }
@@ -938,8 +1040,17 @@ static sptr SYSCALL_HANDLER(prctl)(const SyscallExecutor &executor,
       return result;
     }
 
-    PTSanThread *thread = GetCurrentThread();
-    *output = set_id(*output, thread->ClearChildTidID);
+    if (*output) {
+      PTSanID id;
+      if (!findRememberedKernelPointer((uptr)*output, &id)) {
+        if (ClStrictMode) {
+          Report("PTSan cannot restore the clear-child-TID pointer\n");
+          internal__exit(1);
+        }
+      } else {
+        *output = set_id(*output, id);
+      }
+    }
     return result;
   }
   case PR_SET_MM:
@@ -1347,14 +1458,25 @@ static sptr SYSCALL_HANDLER(futex)(const SyscallExecutor &executor,
 static sptr SYSCALL_HANDLER(set_tid_address)(const SyscallExecutor &executor,
                                              int *tid_address) {
   // The kernel retains the decoded address and clears it at thread exit.
-  // Record its ID so PR_GET_TID_ADDRESS can restore the pointer representation.
   int *tagged_tid_address = tid_address;
   tid_address = checkAndStrip(tid_address, sizeof(int), /*optional=*/true);
+
+  // Keep the kernel registration and its remembered ID consistent across
+  // supported signal-handler nonlocal exits. Both syscalls are nonblocking.
+  ScopedSignalBlock block;
+  int *old_tid_address = nullptr;
+  const sptr old_result = executor(
+      SYS_prctl, (sptr)PR_GET_TID_ADDRESS, (sptr)&old_tid_address, 0, 0, 0, 0);
+
   const sptr result =
       executor(SYS_set_tid_address, (sptr)tid_address, 0, 0, 0, 0, 0);
   if (!internal_iserror((uptr)result)) {
-    PTSanThread *thread = GetCurrentThread();
-    thread->ClearChildTidID = get_id(tagged_tid_address);
+    // A seccomp policy may allow set_tid_address while denying the auxiliary
+    // prctl query. Preserve the requested syscall and accept a stale old entry.
+    if (!internal_iserror((uptr)old_result)) {
+      ForgetKernelPointer(old_tid_address);
+    }
+    RememberKernelPointer(tagged_tid_address);
   }
   return result;
 }
@@ -3251,14 +3373,140 @@ static sptr SYSCALL_HANDLER(gettimeofday)(const SyscallExecutor &executor,
   return result;
 }
 
+struct PreparedAioRequest {
+  struct iocb *control;
+  u64 original_buffer;
+  u64 kernel_buffer;
+};
+
 static sptr SYSCALL_HANDLER(io_setup)(const SyscallExecutor &executor,
                                       unsigned event_count,
                                       unsigned long *context) {
   context = checkAndStrip(context, sizeof(*context));
-  const sptr result = executor(SYS_io_setup, (sptr)event_count, (sptr)context,
-                               0, 0, 0, 0);
+  return executor(SYS_io_setup, (sptr)event_count, (sptr)context, 0, 0, 0, 0);
+}
+
+static sptr SYSCALL_HANDLER(io_submit)(const SyscallExecutor &executor,
+                                       unsigned long context, long count,
+                                       struct iocb **controls) {
+  if (count <= 0) {
+    return executor(SYS_io_submit, (sptr)context, (sptr)count,
+                    (sptr)controls, 0, 0, 0);
+  }
+
+  const uptr request_count = (uptr)count;
+  if (request_count > ~uptr(0) / sizeof(PreparedAioRequest)) {
+    Report("PTSan does not support this native AIO request count\n");
+    internal__exit(1);
+  }
+
+  controls = checkAndStrip(controls, request_count * sizeof(*controls));
+  auto *prepared = (PreparedAioRequest *)SignalSafeInternalAlloc(
+      request_count * sizeof(PreparedAioRequest));
+  auto **kernel_controls = (struct iocb **)SignalSafeInternalAlloc(
+      request_count * sizeof(struct iocb *));
+
+  for (uptr index = 0; index != request_count; ++index) {
+    struct iocb *tagged_control = controls[index];
+    struct iocb *control = checkAndStrip(tagged_control, sizeof(*control));
+    u64 kernel_buffer = control->aio_buf;
+    switch (control->aio_lio_opcode) {
+    case IOCB_CMD_PREAD:
+    case IOCB_CMD_PWRITE:
+      kernel_buffer = (u64)(uptr)checkAndStrip(
+          (void *)(uptr)control->aio_buf, (uptr)control->aio_nbytes);
+      break;
+    case IOCB_CMD_FSYNC:
+    case IOCB_CMD_FDSYNC:
+    case IOCB_CMD_POLL:
+    case IOCB_CMD_NOOP:
+      break;
+    case IOCB_CMD_PREADV:
+    case IOCB_CMD_PWRITEV:
+      Report("PTSan does not yet support vectored native AIO requests\n");
+      internal__exit(1);
+    default:
+      Report("PTSan does not support native AIO opcode %u\n",
+             control->aio_lio_opcode);
+      internal__exit(1);
+    }
+    prepared[index] = {control, control->aio_buf, kernel_buffer};
+    kernel_controls[index] = control;
+    RememberKernelPointer(tagged_control);
+  }
+
+  for (uptr index = 0; index != request_count; ++index) {
+    prepared[index].control->aio_buf = prepared[index].kernel_buffer;
+  }
+  const sptr result =
+      executor(SYS_io_submit, (sptr)context, (sptr)count,
+               (sptr)kernel_controls, 0, 0, 0);
+  for (uptr index = 0; index != request_count; ++index) {
+    prepared[index].control->aio_buf = prepared[index].original_buffer;
+  }
+
+  const uptr submitted = result > 0 ? Min((uptr)result, request_count) : 0;
+  for (uptr index = submitted; index != request_count; ++index) {
+    PTSanID unused_id;
+    takeRememberedKernelPointer((uptr)prepared[index].control, &unused_id);
+  }
+  SignalSafeInternalFree(kernel_controls);
+  SignalSafeInternalFree(prepared);
   return result;
 }
+
+static sptr SYSCALL_HANDLER(io_getevents)(const SyscallExecutor &executor,
+                                          unsigned long context, long minimum,
+                                          long maximum,
+                                          struct io_event *events,
+                                          struct timespec *timeout) {
+  timeout = checkAndStrip(timeout, sizeof(*timeout), /*optional=*/true);
+
+  if (maximum <= 0) {
+    return executor(SYS_io_getevents, (sptr)context, (sptr)minimum,
+                    (sptr)maximum, (sptr)events, (sptr)timeout, 0);
+  }
+
+  events = checkAndStrip(
+      events, saturatingMultiply((uptr)maximum, sizeof(*events)));
+  const sptr result =
+      executor(SYS_io_getevents, (sptr)context, (sptr)minimum,
+               (sptr)maximum, (sptr)events, (sptr)timeout, 0);
+  if (result <= 0) {
+    return result;
+  }
+
+  for (uptr index = 0; index != (uptr)result; ++index) {
+    PTSanID control_id;
+    if (!takeRememberedKernelPointer((uptr)events[index].obj, &control_id)) {
+      Report("PTSan cannot restore a native AIO completion's control-block "
+             "pointer\n");
+      internal__exit(1);
+    }
+    events[index].obj = set_id(events[index].obj, control_id);
+  }
+  // Direct userspace reads of the AIO completion ring bypass this syscall and
+  // may leave remembered IDs retained.
+  return result;
+}
+
+static sptr SYSCALL_HANDLER(io_cancel)(const SyscallExecutor &executor,
+                                       unsigned long context,
+                                       struct iocb *control,
+                                       struct io_event *unused_result) {
+  control = checkAndStrip(control, sizeof(*control));
+  // Linux 4.18 and later ignore the result pointer and deliver any cancelled
+  // request through the ordinary completion ring.
+  return executor(SYS_io_cancel, (sptr)context, (sptr)control,
+                  (sptr)unused_result, 0, 0, 0);
+}
+
+#ifdef SYS_io_pgetevents
+static sptr SYSCALL_HANDLER(io_pgetevents)(const SyscallExecutor &) {
+  Report("PTSan does not yet support io_pgetevents\n");
+  internal__exit(1);
+}
+#endif
 
 #ifdef SYS_link
 static sptr SYSCALL_HANDLER(link)(const SyscallExecutor &executor,
@@ -3574,10 +3822,28 @@ static sptr SYSCALL_HANDLER(get_robust_list)(const SyscallExecutor &executor,
                                              int pid,
                                              struct robust_list_head **head,
                                              unsigned long *length) {
+  if (pid != 0) {
+    Report("PTSan does not support get_robust_list with a nonzero pid\n");
+    internal__exit(1);
+  }
+
   head = checkAndStrip(head, sizeof(void *));
   length = checkAndStrip(length, sizeof(uptr));
   const sptr result = executor(SYS_get_robust_list, (sptr)pid, (sptr)head,
                                (sptr)length, 0, 0, 0);
+  if (internal_iserror((uptr)result) || !*head) {
+    return result;
+  }
+
+  PTSanID id;
+  if (!findRememberedKernelPointer((uptr)*head, &id)) {
+    if (ClStrictMode) {
+      Report("PTSan cannot restore the robust-list pointer\n");
+      internal__exit(1);
+    }
+    return result;
+  }
+  *head = set_id(*head, id);
   return result;
 }
 
@@ -4215,6 +4481,25 @@ sptr __ptsan::dispatchSyscall(const SyscallExecutor &executor, sptr number,
       executor(number, a, b, c, d, e, f);
     }
 #endif
+  // Native AIO and retained request pointers.
+  case SYS_io_setup:
+    return SYSCALL_HANDLER(io_setup)(executor, (unsigned)a,
+                                     (unsigned long *)b);
+  case SYS_io_submit:
+    return SYSCALL_HANDLER(io_submit)(executor, (unsigned long)a, (long)b,
+                                      (struct iocb **)c);
+  case SYS_io_getevents:
+    return SYSCALL_HANDLER(io_getevents)(
+        executor, (unsigned long)a, (long)b, (long)c, (struct io_event *)d,
+        (struct timespec *)e);
+  case SYS_io_cancel:
+    return SYSCALL_HANDLER(io_cancel)(executor, (unsigned long)a,
+                                      (struct iocb *)b,
+                                      (struct io_event *)c);
+#ifdef SYS_io_pgetevents
+  case SYS_io_pgetevents:
+    return SYSCALL_HANDLER(io_pgetevents)(executor);
+#endif
   // Audited one-argument flat syscalls.
   case SYS_acct:
     return SYSCALL_HANDLER(acct)(executor, (const char *)a);
@@ -4295,9 +4580,6 @@ sptr __ptsan::dispatchSyscall(const SyscallExecutor &executor, sptr number,
   case SYS_gettimeofday:
     return SYSCALL_HANDLER(gettimeofday)(executor, (struct timeval *)a,
                                          (struct timezone *)b);
-  case SYS_io_setup:
-    return SYSCALL_HANDLER(io_setup)(executor, (unsigned)a,
-                                     (unsigned long *)b);
 #ifdef SYS_link
   case SYS_link:
     return SYSCALL_HANDLER(link)(executor, (const char *)a, (const char *)b);
@@ -4968,13 +5250,17 @@ extern "C" SANITIZER_INTERFACE_ATTRIBUTE sptr ptsan_glibc_syscall(
     // overlay rejects robust operations before they can change this list;
     // public syscall() still reaches the shared unsupported handler.
     CHECK_EQ(b, sizeof(struct robust_list_head));
-    auto *head = (struct robust_list_head *)a;
-    head = checkAndStrip(head, sizeof(*head));
+    auto *tagged_head = (struct robust_list_head *)a;
+    auto *head = checkAndStrip(tagged_head, sizeof(*tagged_head));
     CHECK_EQ(clear_id(head->list.next), &head->list);
     CHECK_EQ(head->list_op_pending, nullptr);
     // A caller-provided stack may have given the self-link an allocation ID.
     head->list.next = &head->list;
-    return executor(number, (sptr)head, b, 0, 0, 0, 0);
+    const sptr result = executor(number, (sptr)head, b, 0, 0, 0, 0);
+    if (!internal_iserror((uptr)result) && ptsan_initialized) {
+      RememberKernelPointer(tagged_head);
+    }
+    return result;
   }
   return dispatchSyscall(executor, number, a, b, c, d, e, f);
 }

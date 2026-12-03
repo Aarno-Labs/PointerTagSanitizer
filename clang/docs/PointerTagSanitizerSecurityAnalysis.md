@@ -326,6 +326,11 @@ process.
 General multithreaded `fork`-and-continue behavior is not guaranteed. The
 supported process model is narrower than ordinary Linux.
 
+Passing application pointers between processes or recovering them from another
+process's data is unsupported. Allocation metadata is local to each process.
+Even when both processes use PTSan, their IDs are not synchronized, and pointers
+from one will not be valid in another.
+
 
 #### Compiler and Code-Generation Gaps
 

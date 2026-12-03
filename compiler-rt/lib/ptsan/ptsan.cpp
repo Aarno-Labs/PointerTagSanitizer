@@ -102,6 +102,7 @@ void FinishInstrumentedLibcThread() {
   __sanitizer_sigset_t set;
   internal_sigfillset(&set);
   SetSigProcMask(&set, nullptr);
+  ForgetCurrentThreadKernelPointers();
 
   PTSanThread *t = ptsan_current_thread;
   // A failed pthread_create can exit before PTSanThreadStartFunc runs.
@@ -119,6 +120,7 @@ void PTSanTSDDtor(void *tsd) {
     return;
   }
   ScopedBlockSignals block(nullptr);
+  ForgetCurrentThreadKernelPointers();
   PTSanThread::TSDDtor(tsd);
 }
 #endif
@@ -249,6 +251,7 @@ static void ptsanInitStart() {
 
   //Printf("Starting intialization of ptsan\n");
 
+  InitializeLinuxSyscallState();
   InitializeInterceptors();
 
   // Libc-dependent setup can enter instrumented code before initialization

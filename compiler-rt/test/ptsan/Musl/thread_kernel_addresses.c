@@ -16,10 +16,17 @@
 #define _GNU_SOURCE
 
 #include "../Inputs/ptsan_test_interface.h"
+#ifdef PTSAN_CHECK_ROBUST_LIST
+#include <linux/futex.h>
+#endif
 #include <pthread.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/prctl.h>
+#ifdef PTSAN_CHECK_ROBUST_LIST
+#include <sys/syscall.h>
+#include <unistd.h>
+#endif
 
 struct thread_state {
   pthread_mutex_t mutex;
@@ -43,10 +50,36 @@ static int check_clear_child_tid(void) {
   return 0;
 }
 
+#ifdef PTSAN_CHECK_ROBUST_LIST
+static int check_robust_list(void) {
+  for (int attempt = 0; attempt != 2; ++attempt) {
+    struct robust_list_head *head = NULL;
+    size_t size = 0;
+    if (syscall(SYS_get_robust_list, 0, &head, &size) != 0 || !head ||
+        size != sizeof(*head)) {
+      return 1;
+    }
+#ifdef PTSAN_EXPECT_TAGGED_CLEAR_CHILD_TID
+    if (!get_id(head)) {
+      return 1;
+    }
+#endif
+    volatile long futex_offset = head->futex_offset;
+    (void)futex_offset;
+  }
+  return 0;
+}
+#endif
+
 static void *worker(void *argument) {
   if (check_clear_child_tid() != 0) {
     return (void *)11;
   }
+#ifdef PTSAN_CHECK_ROBUST_LIST
+  if (check_robust_list() != 0) {
+    return (void *)12;
+  }
+#endif
 
   struct thread_state *state = (struct thread_state *)argument;
   if (pthread_mutex_lock(&state->mutex) != 0) {
@@ -76,6 +109,11 @@ int main(void) {
   if (check_clear_child_tid() != 0) {
     return 1;
   }
+#ifdef PTSAN_CHECK_ROBUST_LIST
+  if (check_robust_list() != 0) {
+    return 13;
+  }
+#endif
 
   struct thread_state state;
   memset(&state, 0, sizeof(struct thread_state));

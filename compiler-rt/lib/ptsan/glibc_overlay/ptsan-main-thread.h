@@ -22,4 +22,8 @@ __attribute__((noinline)) void *ptsan_glibc_init_main_thread(void) {
   return &self->joinstate;
 }
 
+__attribute__((noinline)) void *ptsan_glibc_main_thread_robust_list(void) {
+  return &THREAD_SELF->robust_head;
+}
+
 #endif // PTSAN_GLIBC_PTSAN_MAIN_THREAD_H

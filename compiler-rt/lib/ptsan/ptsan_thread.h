@@ -135,9 +135,6 @@ class PTSanThread {
   uptr ExecArgvCapacity;
   char **ExecEnvpScratch;
   uptr ExecEnvpCapacity;
-  // The kernel returns the decoded clear_child_tid address. Preserve its ID so
-  // PR_GET_TID_ADDRESS can restore the application's pointer representation.
-  PTSanID ClearChildTidID;
 #ifdef PTSAN_32_BIT_IDS
   // A frame consumes one nonzero, 4 KiB-aligned salt inline. Refills use
   // the same Random stream as heap origins; wrapped handlers bypass this cache.

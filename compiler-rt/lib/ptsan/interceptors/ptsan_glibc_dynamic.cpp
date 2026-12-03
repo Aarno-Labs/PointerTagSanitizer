@@ -10,6 +10,7 @@
 // This currently initializes exactly the executable and libc, not arbitrary
 // shared objects. Compile natively with the same encoding as those images.
 #include "ptsan.h"
+#include "ptsan_interceptors.h"
 #include "ptsan_ptr_utils.h"
 #include "ptsan_thread.h"
 #include <dlfcn.h>
@@ -69,10 +70,12 @@ extern "C" void ptsan_dynamic_initialize(void (*libc_globals)(int),
   __ptsan_finish_instrumented_libc_init();
 }
 
-// The loader installed the main thread's clear-child-TID address before PTSan
-// initialization. Record the ID recovered by the checked libc startup path.
-extern "C" void ptsan_dynamic_set_clear_child_tid(void *address) {
-  GetCurrentThread()->ClearChildTidID = get_id(address);
+// The loader installed these addresses before PTSan initialization. Record
+// the IDs recovered by the checked libc startup path.
+extern "C" void ptsan_dynamic_set_kernel_pointers(void *clear_child_tid,
+                                                   void *robust_list) {
+  RememberKernelPointer(clear_child_tid);
+  RememberKernelPointer(robust_list);
 }
 
 extern "C" char **ptsan_glibc_copy_arguments(int, char **, char **, char ***);

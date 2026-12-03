@@ -4,6 +4,7 @@
 // RUN: %run %t good
 // RUN: %run %t syscall
 // RUN: %run %t queries
+// RUN: %run %t tid-address
 // RUN: not %run %t unsupported 2>&1 | FileCheck --check-prefix=REJECTED %s
 // RUN: not %run %t bad-filter 2>&1 | FileCheck %s
 // RUN: not %run %t bad-syscall-filter 2>&1 | FileCheck %s
@@ -11,6 +12,7 @@
 // RUN: %run %t.id32 good
 // RUN: %run %t.id32 syscall
 // RUN: %run %t.id32 queries
+// RUN: %run %t.id32 tid-address
 // RUN: not %run %t.id32 unsupported 2>&1 | \
 // RUN:   FileCheck --check-prefix=REJECTED %s
 // RUN: %run %t.id32 errors
@@ -104,9 +106,11 @@ int main(int argc, char **argv) {
   if (prctl(PR_SET_NO_NEW_PRIVS, 1UL, 0UL, 0UL, 0UL)) {
     return 6;
   }
+  const uint32_t denied_syscall =
+      !strcmp(argv[1], "tid-address") ? SYS_prctl : SYS_getppid;
   struct sock_filter filter[] = {
       {0x20, 0, 0, 0},                   // LD W ABS: syscall number.
-      {0x15, 0, 1, SYS_getppid},         // JMP JEQ K
+      {0x15, 0, 1, denied_syscall},       // JMP JEQ K
       {0x06, 0, 0, 0x00050000U | EPERM}, // RET ERRNO
       {0x06, 0, 0, 0x7fff0000U},         // RET ALLOW
   };
@@ -161,6 +165,14 @@ int main(int argc, char **argv) {
   }
   if (program.filter != saved_filter || program.len != 4) {
     return 11;
+  }
+  if (!strcmp(argv[1], "tid-address")) {
+    int tid_word = 0;
+    if (syscall(SYS_set_tid_address, &tid_word) <= 0 ||
+        syscall(SYS_set_tid_address, NULL) <= 0) {
+      return 16;
+    }
+    return 0;
   }
   if (prctl(PR_GET_SECCOMP, 0UL, 0UL, 0UL, 0UL) != SECCOMP_MODE_FILTER) {
     return 12;

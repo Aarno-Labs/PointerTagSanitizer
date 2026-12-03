@@ -10,6 +10,7 @@
 #include <assert.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
@@ -19,11 +20,98 @@
 #include <time.h>
 #include <unistd.h>
 
+// Keep this test independent of the kernel headers in the musl sysroot.
+struct ptsan_iocb {
+  uint64_t data;
+  uint32_t key;
+  uint32_t rw_flags;
+  uint16_t opcode;
+  int16_t priority;
+  uint32_t fd;
+  uint64_t buffer;
+  uint64_t byte_count;
+  int64_t offset;
+  uint64_t reserved;
+  uint32_t flags;
+  uint32_t resfd;
+};
+
+struct ptsan_io_event {
+  uint64_t data;
+  uint64_t control;
+  int64_t result;
+  int64_t result2;
+};
+
+static void test_aio_read(int bad_buffer) {
+  unsigned long *context = malloc(sizeof(*context));
+  assert(context && get_id(context) != 0);
+  *context = 0;
+  long setup_result = syscall(SYS_io_setup, 1, context);
+  if (setup_result != 0) {
+    assert(!bad_buffer);
+    assert(errno != EFAULT);
+    free(context);
+    return;
+  }
+
+  static const char contents[] = "native AIO";
+  int fd = -1;
+  char path[] = "/tmp/ptsan-aio-XXXXXX";
+  if (!bad_buffer) {
+    fd = mkstemp(path);
+    assert(fd >= 0);
+    assert(unlink(path) == 0);
+    assert(write(fd, contents, sizeof(contents)) == sizeof(contents));
+  }
+
+  char *buffer = malloc(bad_buffer ? 1 : sizeof(contents));
+  struct ptsan_iocb *control = calloc(1, sizeof(*control));
+  struct ptsan_iocb **controls = malloc(sizeof(*controls));
+  assert(buffer && control && controls);
+  assert(get_id(buffer) != 0 && get_id(control) != 0);
+  control->opcode = 0; // IOCB_CMD_PREAD
+  control->fd = fd;
+  control->buffer = (uint64_t)(uintptr_t)buffer;
+  control->byte_count = sizeof(contents);
+  control->data = 0x12345678;
+  controls[0] = control;
+
+  long submit_result = syscall(SYS_io_submit, *context, 1, controls);
+  if (bad_buffer) {
+    // The PTSan bounds check above should abort before the syscall returns.
+    return;
+  }
+  assert(submit_result == 1);
+  assert(control->buffer == (uint64_t)(uintptr_t)buffer);
+
+  struct ptsan_io_event *event = calloc(1, sizeof(*event));
+  assert(event);
+  assert(syscall(SYS_io_getevents, *context, 1, 1, event, NULL) == 1);
+  assert(event->control == (uint64_t)(uintptr_t)control);
+  assert(event->data == control->data);
+  assert(event->result == sizeof(contents));
+  assert(memcmp(buffer, contents, sizeof(contents)) == 0);
+  assert(syscall(SYS_io_destroy, *context) == 0);
+
+  close(fd);
+  free(event);
+  free(controls);
+  free(control);
+  free(buffer);
+  free(context);
+}
+
 int main(int argc, char **argv) {
   if (argc > 1 && strcmp(argv[1], "io-setup-bad") == 0) {
     unsigned long *context = malloc(sizeof(*context) - 1);
     assert(context);
     syscall(SYS_io_setup, 1, context);
+    return 1;
+  }
+
+  if (argc > 1 && strcmp(argv[1], "io-submit-bad") == 0) {
+    test_aio_read(1);
     return 1;
   }
 
@@ -59,16 +147,7 @@ int main(int argc, char **argv) {
   assert(syscall(SYS_close, pipes[0]) == 0);
   assert(syscall(SYS_close, pipes[1]) == 0);
 
-  unsigned long *context = malloc(sizeof(*context));
-  assert(context && get_id(context) != 0);
-  *context = 0;
-  long setup_result = syscall(SYS_io_setup, 1, context);
-  if (setup_result == 0) {
-    assert(syscall(SYS_io_destroy, *context) == 0);
-  } else {
-    assert(errno != EFAULT);
-  }
-  free(context);
+  test_aio_read(0);
 
   char path[] = "/dev/null";
   long fd = syscall(SYS_openat, AT_FDCWD, path, O_RDONLY, 0);

@@ -59,6 +59,10 @@ public:
 
 namespace __ptsan {
   void InitializeInterceptors();
+  void InitializeLinuxSyscallState();
+  void RememberKernelPointer(const void *pointer);
+  void ForgetKernelPointer(const void *pointer);
+  void ForgetCurrentThreadKernelPointers();
   void InitializeLibCHeaderInterceptors();
   void InitializeFormatInterceptors();
 } // namespace __ptsan

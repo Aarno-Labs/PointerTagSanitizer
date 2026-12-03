@@ -371,8 +371,7 @@ __attribute__((constructor(2))) static void finishPTSanInitialization() {
   void *lock = (void *)&__thread_list_lock;
   ThreadListLockProxy = set_id(
       lock, ptsan_get_next_global_id(lock, sizeof(__thread_list_lock)));
-  PTSanThread *thread = GetCurrentThread();
-  thread->ClearChildTidID = get_id(ThreadListLockProxy);
+  RememberKernelPointer(ThreadListLockProxy);
   // The uninstrumented __init_tp saved a raw global-locale address.
   // Let instrumented musl install the normal tagged global-locale pointer.
   uselocale(LC_GLOBAL_LOCALE);
@@ -515,6 +514,8 @@ static void initializeGlibcStartupMemory() {
 
 // Supplied by the strict dl-support overlay; non-strict builds omit it.
 extern "C" void *ptsan_glibc_init_main_thread() SANITIZER_WEAK_ATTRIBUTE;
+extern "C" void *ptsan_glibc_main_thread_robust_list()
+    SANITIZER_WEAK_ATTRIBUTE;
 
 // Static glibc calls this after establishing TLS and before libc constructors.
 // Keep the earlier bootstrap objects native; initialize the shared runtime
@@ -528,9 +529,10 @@ __wrap___libc_early_init(bool initial) {
   // just as the musl initialization path does.
   if (ClStrictMode) {
     CHECK(ptsan_glibc_init_main_thread);
+    CHECK(ptsan_glibc_main_thread_robust_list);
     int *clear_child_tid = (int *)ptsan_glibc_init_main_thread();
-    PTSanThread *thread = GetCurrentThread();
-    thread->ClearChildTidID = get_id(clear_child_tid);
+    RememberKernelPointer(clear_child_tid);
+    RememberKernelPointer(ptsan_glibc_main_thread_robust_list());
     uselocale(LC_GLOBAL_LOCALE);
     initializeGlibcStartupMemory();
   }
@@ -1384,10 +1386,12 @@ __wrap___clone_internal(struct clone_args *args, int (*callback)(void *),
   *(void **)((uptr)tcb + selfOffset) = arg;
   auto *thread =
       PTSanThread::Create(reinterpret_cast<thread_callback_t>(callback), arg);
-  thread->ClearChildTidID = get_id(tagged_child_tid);
+  RememberKernelPointer(tagged_child_tid);
   int result = REAL(__clone_internal)(&raw, glibcThreadStart, thread);
-  if (result < 0)
+  if (result < 0) {
+    ForgetKernelPointer(tagged_child_tid);
     thread->Release();
+  }
   return result;
 }
 
@@ -1768,29 +1772,13 @@ __wrap___clone(int (*callback)(void *), void *stack, int flags, void *arg,
 
   if (is_musl_pthread) {
     ptsan_musl_init_child_thread(clear_id(tls), tls);
-
-    // Pinned musl passes its private start_args object as the clone callback
-    // argument. Its first two fields are the callback and argument installed
-    // by pthread_create; PTSan's wrapper supplied the thread record as the
-    // latter.
-    struct MuslStartArgs {
-      void *Callback;
-      void *Argument;
-    };
-    checkMemoryRange(arg, sizeof(MuslStartArgs), "read");
-    const auto *start_args = (const MuslStartArgs *)clear_id(arg);
-    auto *thread = (PTSanThread *)start_args->Argument;
-    thread->ClearChildTidID = get_id(child_tid);
+    RememberKernelPointer(child_tid);
   }
 
   const bool track_child_tid =
       is_vfork_like && (flags & CLONE_CHILD_CLEARTID);
-  PTSanThread *current_thread = nullptr;
-  PTSanID saved_child_tid_id = 0;
   if (track_child_tid) {
-    current_thread = GetCurrentThread();
-    saved_child_tid_id = current_thread->ClearChildTidID;
-    current_thread->ClearChildTidID = get_id(child_tid);
+    RememberKernelPointer(child_tid);
   }
 
   stack = clear_id(stack);
@@ -1802,8 +1790,11 @@ __wrap___clone(int (*callback)(void *), void *stack, int flags, void *arg,
   // preserve its ID across this assembly boundary.
   const int result =
       REAL(__clone)(callback, stack, flags, arg, parent_tid, tls, child_tid);
+  if (is_musl_pthread && result < 0) {
+    ForgetKernelPointer(child_tid);
+  }
   if (track_child_tid) {
-    current_thread->ClearChildTidID = saved_child_tid_id;
+    ForgetKernelPointer(child_tid);
   }
   return result;
 }
