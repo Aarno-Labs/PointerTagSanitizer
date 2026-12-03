@@ -9,6 +9,8 @@
 // RUN: not %run %t io-setup-bad 2>&1 | FileCheck %s --check-prefix=IO-SETUP-BAD
 // RUN: not %run %t io-submit-bad 2>&1 | FileCheck %s --check-prefix=IO-SUBMIT-BAD
 // RUN: not %run %t openat2-bad 2>&1 | FileCheck %s --check-prefix=OPENAT2-BAD
+// RUN: not %run %t sched-getattr-bad 2>&1 | FileCheck %s --check-prefix=SCHED-ATTR-BAD
+// RUN: not %run %t sched-setattr-bad 2>&1 | FileCheck %s --check-prefix=SCHED-ATTR-BAD
 
 // Public syscall varargs must reach the shared ID32 decoding and bounds checks.
 // RUN: %ptsan_musl_id32_nonstrict %s -o %t.id32
@@ -17,17 +19,22 @@
 // RUN: not %run %t.id32 io-setup-bad 2>&1 | FileCheck %s --check-prefix=IO-SETUP-BAD
 // RUN: not %run %t.id32 io-submit-bad 2>&1 | FileCheck %s --check-prefix=IO-SUBMIT-BAD
 // RUN: not %run %t.id32 openat2-bad 2>&1 | FileCheck %s --check-prefix=OPENAT2-BAD
+// RUN: not %run %t.id32 sched-getattr-bad 2>&1 | FileCheck %s --check-prefix=SCHED-ATTR-BAD
+// RUN: not %run %t.id32 sched-setattr-bad 2>&1 | FileCheck %s --check-prefix=SCHED-ATTR-BAD
 // RUN: %ptsan_musl_id32_strict %s -o %t.id32.strict
 // RUN: %run %t.id32.strict
 // RUN: not %run %t.id32.strict bad 2>&1 | FileCheck %s
 // RUN: not %run %t.id32.strict io-setup-bad 2>&1 | FileCheck %s --check-prefix=IO-SETUP-BAD
 // RUN: not %run %t.id32.strict io-submit-bad 2>&1 | FileCheck %s --check-prefix=IO-SUBMIT-BAD
 // RUN: not %run %t.id32.strict openat2-bad 2>&1 | FileCheck %s --check-prefix=OPENAT2-BAD
+// RUN: not %run %t.id32.strict sched-getattr-bad 2>&1 | FileCheck %s --check-prefix=SCHED-ATTR-BAD
+// RUN: not %run %t.id32.strict sched-setattr-bad 2>&1 | FileCheck %s --check-prefix=SCHED-ATTR-BAD
 // CHECK: Found bad libc access
 // CHECK: Alloc size  0x4
 // CHECK: Access size 0x5
 // IO-SETUP-BAD: Found bad libc access
 // IO-SUBMIT-BAD: Found bad libc access
 // OPENAT2-BAD: Found bad libc access
+// SCHED-ATTR-BAD: Found bad libc access
 
 #include "../Inputs/syscall_public.c"

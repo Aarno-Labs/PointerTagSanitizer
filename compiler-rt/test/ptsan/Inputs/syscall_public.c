@@ -53,6 +53,19 @@ struct ptsan_open_how {
   uint64_t resolve;
 };
 
+struct ptsan_sched_attr {
+  uint32_t size;
+  uint32_t policy;
+  uint64_t flags;
+  int32_t nice;
+  uint32_t priority;
+  uint64_t runtime;
+  uint64_t deadline;
+  uint64_t period;
+  uint32_t util_min;
+  uint32_t util_max;
+};
+
 static void test_aio_read(int bad_buffer, int use_pgetevents) {
   unsigned long *context = malloc(sizeof(*context));
   assert(context && get_id(context) != 0);
@@ -151,6 +164,21 @@ int main(int argc, char **argv) {
     return 1;
   }
 
+  if (argc > 1 && strcmp(argv[1], "sched-getattr-bad") == 0) {
+    void *attributes = calloc(1, 48 - 1);
+    assert(attributes);
+    syscall(SYS_sched_getattr, 0, attributes, 48, 0);
+    return 1;
+  }
+
+  if (argc > 1 && strcmp(argv[1], "sched-setattr-bad") == 0) {
+    uint32_t *attributes = calloc(1, 48 - 1);
+    assert(attributes);
+    *attributes = 48;
+    syscall(SYS_sched_setattr, 0, attributes, 0);
+    return 1;
+  }
+
   if (argc > 1) {
     char *buffer = malloc(4);
     assert(buffer);
@@ -209,6 +237,14 @@ int main(int argc, char **argv) {
   assert(mask_bytes > 0 && mask_bytes <= mask_size);
   assert(syscall(SYS_sched_setaffinity, 0, (size_t)mask_bytes, mask) == 0);
   free(mask);
+
+  struct ptsan_sched_attr *attributes = calloc(1, sizeof(*attributes));
+  assert(attributes && get_id(attributes) != 0);
+  assert(syscall(SYS_sched_getattr, 0, attributes, sizeof(*attributes), 0) ==
+         0);
+  assert(attributes->size >= 48 && attributes->size <= sizeof(*attributes));
+  assert(syscall(SYS_sched_setattr, 0, attributes, 0) == 0);
+  free(attributes);
 
   size_t page_size = sysconf(_SC_PAGESIZE);
   errno = EDOM;

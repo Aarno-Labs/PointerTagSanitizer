@@ -3672,6 +3672,52 @@ static sptr SYSCALL_HANDLER(sched_getparam)(const SyscallExecutor &executor,
   return result;
 }
 
+static constexpr uptr SchedAttrVersion0Size = 48;
+
+#ifdef SYS_sched_getattr
+static sptr SYSCALL_HANDLER(sched_getattr)(const SyscallExecutor &executor,
+                                           int pid, void *attributes,
+                                           uptr size, unsigned flags) {
+  // Linux rejects these arguments before touching the output buffer.
+  if (!attributes || pid < 0 || size < SchedAttrVersion0Size ||
+      size > GetPageSizeCached() || flags) {
+    return executor(SYS_sched_getattr, (sptr)pid, (sptr)attributes,
+                    (sptr)size, (sptr)flags, 0, 0);
+  }
+
+  attributes = checkAndStrip(attributes, size);
+  return executor(SYS_sched_getattr, (sptr)pid, (sptr)attributes, (sptr)size,
+                  (sptr)flags, 0, 0);
+}
+#endif
+
+#ifdef SYS_sched_setattr
+static sptr SYSCALL_HANDLER(sched_setattr)(const SyscallExecutor &executor,
+                                           int pid, void *attributes,
+                                           unsigned flags) {
+  // Linux rejects these arguments before reading the structure header.
+  if (!attributes || pid < 0 || flags) {
+    return executor(SYS_sched_setattr, (sptr)pid, (sptr)attributes,
+                    (sptr)flags, 0, 0, 0);
+  }
+
+  auto *header = (u32 *)checkAndStrip(attributes, sizeof(u32));
+  uptr size = *header;
+  if (!size) {
+    size = SchedAttrVersion0Size;
+  }
+
+  if (size >= SchedAttrVersion0Size && size <= GetPageSizeCached()) {
+    attributes = checkAndStrip(attributes, size);
+  } else {
+    // The kernel reports its supported size through the first word.
+    attributes = header;
+  }
+  return executor(SYS_sched_setattr, (sptr)pid, (sptr)attributes,
+                  (sptr)flags, 0, 0, 0);
+}
+#endif
+
 static sptr SYSCALL_HANDLER(sched_rr_get_interval)(const SyscallExecutor &executor,
                                                    int pid,
                                                    struct timespec *interval) {
@@ -4678,12 +4724,22 @@ sptr __ptsan::dispatchSyscall(const SyscallExecutor &executor, sptr number,
   case SYS_sched_getparam:
     return SYSCALL_HANDLER(sched_getparam)(executor, (int)a,
                                            (struct sched_param *)b);
+#ifdef SYS_sched_getattr
+  case SYS_sched_getattr:
+    return SYSCALL_HANDLER(sched_getattr)(executor, (int)a, (void *)b,
+                                          (uptr)c, (unsigned)d);
+#endif
   case SYS_sched_rr_get_interval:
     return SYSCALL_HANDLER(sched_rr_get_interval)(executor, (int)a,
                                                   (struct timespec *)b);
   case SYS_sched_setparam:
     return SYSCALL_HANDLER(sched_setparam)(executor, (int)a,
                                            (const struct sched_param *)b);
+#ifdef SYS_sched_setattr
+  case SYS_sched_setattr:
+    return SYSCALL_HANDLER(sched_setattr)(executor, (int)a, (void *)b,
+                                          (unsigned)c);
+#endif
   case SYS_setdomainname:
     return SYSCALL_HANDLER(setdomainname)(executor, (const char *)a,
                                           (unsigned long)b);
