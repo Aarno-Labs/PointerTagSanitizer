@@ -43,7 +43,7 @@ struct ptsan_io_event {
   int64_t result2;
 };
 
-static void test_aio_read(int bad_buffer) {
+static void test_aio_read(int bad_buffer, int use_pgetevents) {
   unsigned long *context = malloc(sizeof(*context));
   assert(context && get_id(context) != 0);
   *context = 0;
@@ -87,7 +87,24 @@ static void test_aio_read(int bad_buffer) {
 
   struct ptsan_io_event *event = calloc(1, sizeof(*event));
   assert(event);
+#ifdef SYS_io_pgetevents
+  if (use_pgetevents) {
+    uint64_t *signal_mask = calloc(1, sizeof(*signal_mask));
+    assert(signal_mask && get_id(signal_mask) != 0);
+    struct {
+      void *mask;
+      size_t size;
+    } descriptor = {signal_mask, sizeof(*signal_mask)};
+    assert(syscall(SYS_io_pgetevents, *context, 1, 1, event, NULL,
+                   &descriptor) == 1);
+    free(signal_mask);
+  } else {
+    assert(syscall(SYS_io_getevents, *context, 1, 1, event, NULL) == 1);
+  }
+#else
+  assert(!use_pgetevents);
   assert(syscall(SYS_io_getevents, *context, 1, 1, event, NULL) == 1);
+#endif
   assert(event->control == (uint64_t)(uintptr_t)control);
   assert(event->data == control->data);
   assert(event->result == sizeof(contents));
@@ -111,7 +128,7 @@ int main(int argc, char **argv) {
   }
 
   if (argc > 1 && strcmp(argv[1], "io-submit-bad") == 0) {
-    test_aio_read(1);
+    test_aio_read(1, 0);
     return 1;
   }
 
@@ -147,7 +164,10 @@ int main(int argc, char **argv) {
   assert(syscall(SYS_close, pipes[0]) == 0);
   assert(syscall(SYS_close, pipes[1]) == 0);
 
-  test_aio_read(0);
+  test_aio_read(0, 0);
+#ifdef SYS_io_pgetevents
+  test_aio_read(0, 1);
+#endif
 
   char path[] = "/dev/null";
   long fd = syscall(SYS_openat, AT_FDCWD, path, O_RDONLY, 0);

@@ -3455,23 +3455,7 @@ static sptr SYSCALL_HANDLER(io_submit)(const SyscallExecutor &executor,
   return result;
 }
 
-static sptr SYSCALL_HANDLER(io_getevents)(const SyscallExecutor &executor,
-                                          unsigned long context, long minimum,
-                                          long maximum,
-                                          struct io_event *events,
-                                          struct timespec *timeout) {
-  timeout = checkAndStrip(timeout, sizeof(*timeout), /*optional=*/true);
-
-  if (maximum <= 0) {
-    return executor(SYS_io_getevents, (sptr)context, (sptr)minimum,
-                    (sptr)maximum, (sptr)events, (sptr)timeout, 0);
-  }
-
-  events = checkAndStrip(
-      events, saturatingMultiply((uptr)maximum, sizeof(*events)));
-  const sptr result =
-      executor(SYS_io_getevents, (sptr)context, (sptr)minimum,
-               (sptr)maximum, (sptr)events, (sptr)timeout, 0);
+static sptr restoreAioControlPointers(sptr result, struct io_event *events) {
   if (result <= 0) {
     return result;
   }
@@ -3490,6 +3474,26 @@ static sptr SYSCALL_HANDLER(io_getevents)(const SyscallExecutor &executor,
   return result;
 }
 
+static sptr SYSCALL_HANDLER(io_getevents)(const SyscallExecutor &executor,
+                                          unsigned long context, long minimum,
+                                          long maximum,
+                                          struct io_event *events,
+                                          struct timespec *timeout) {
+  timeout = checkAndStrip(timeout, sizeof(*timeout), /*optional=*/true);
+
+  if (maximum <= 0) {
+    return executor(SYS_io_getevents, (sptr)context, (sptr)minimum,
+                    (sptr)maximum, (sptr)events, (sptr)timeout, 0);
+  }
+
+  events = checkAndStrip(
+      events, saturatingMultiply((uptr)maximum, sizeof(*events)));
+  const sptr result =
+      executor(SYS_io_getevents, (sptr)context, (sptr)minimum,
+               (sptr)maximum, (sptr)events, (sptr)timeout, 0);
+  return restoreAioControlPointers(result, events);
+}
+
 static sptr SYSCALL_HANDLER(io_cancel)(const SyscallExecutor &executor,
                                        unsigned long context,
                                        struct iocb *control,
@@ -3502,9 +3506,35 @@ static sptr SYSCALL_HANDLER(io_cancel)(const SyscallExecutor &executor,
 }
 
 #ifdef SYS_io_pgetevents
-static sptr SYSCALL_HANDLER(io_pgetevents)(const SyscallExecutor &) {
-  Report("PTSan does not yet support io_pgetevents\n");
-  internal__exit(1);
+static sptr SYSCALL_HANDLER(io_pgetevents)(
+    const SyscallExecutor &executor, unsigned long context, long minimum,
+    long maximum, struct io_event *events, struct timespec *timeout,
+    const sptr *signal_mask_descriptor) {
+  timeout = checkAndStrip(timeout, sizeof(*timeout), /*optional=*/true);
+
+  if (maximum > 0) {
+    events = checkAndStrip(
+        events, saturatingMultiply((uptr)maximum, sizeof(*events)));
+  }
+
+  sptr prepared_signal_mask[2];
+  const sptr *prepared_descriptor = nullptr;
+  if (signal_mask_descriptor) {
+    const sptr *source =
+        checkAndStrip(signal_mask_descriptor, 2 * sizeof(sptr));
+    const void *signal_mask = (const void *)source[0];
+    const uptr signal_mask_size = (uptr)source[1];
+    signal_mask =
+        checkAndStrip(signal_mask, signal_mask_size, /*optional=*/true);
+    prepared_signal_mask[0] = (sptr)signal_mask;
+    prepared_signal_mask[1] = (sptr)signal_mask_size;
+    prepared_descriptor = prepared_signal_mask;
+  }
+
+  const sptr result = executor(
+      SYS_io_pgetevents, (sptr)context, (sptr)minimum, (sptr)maximum,
+      (sptr)events, (sptr)timeout, (sptr)prepared_descriptor);
+  return restoreAioControlPointers(result, events);
 }
 #endif
 
@@ -4498,7 +4528,9 @@ sptr __ptsan::dispatchSyscall(const SyscallExecutor &executor, sptr number,
                                       (struct io_event *)c);
 #ifdef SYS_io_pgetevents
   case SYS_io_pgetevents:
-    return SYSCALL_HANDLER(io_pgetevents)(executor);
+    return SYSCALL_HANDLER(io_pgetevents)(
+        executor, (unsigned long)a, (long)b, (long)c, (struct io_event *)d,
+        (struct timespec *)e, (const sptr *)f);
 #endif
   // Audited one-argument flat syscalls.
   case SYS_acct:
