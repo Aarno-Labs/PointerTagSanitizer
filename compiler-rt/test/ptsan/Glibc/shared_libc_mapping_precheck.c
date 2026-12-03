@@ -30,7 +30,8 @@ int main(int argc, char **argv) {
     return 2;
   }
   size_t page_size = (size_t)sysconf(_SC_PAGESIZE);
-  uintptr_t page = ptsan_get_address(message) & ~(uintptr_t)(page_size - 1);
+  // Keep the ID: strict ID32 cannot decode an already raw address.
+  uintptr_t page = (uintptr_t)message & ~(uintptr_t)(page_size - 1);
   if (!strcmp(argv[1], "mremap")) {
     return mremap((void *)page, 2 * page_size, page_size, 0) == MAP_FAILED;
   }
