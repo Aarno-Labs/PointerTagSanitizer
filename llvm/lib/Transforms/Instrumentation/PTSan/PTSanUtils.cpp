@@ -842,8 +842,14 @@ PTSanUtils::getScalarEnvelope(Value *Ptr, Value *ElementSize, Value *Mask,
   }
 
   if (!Mask) {
+    const SCEV *Size = SE.getSCEV(ElementSize);
+    // A signed-negative i64 length exceeds every PTSan span as an unsigned
+    // length, but the range representation cannot carry a negative size.
+    if (Size->getType()->isIntegerTy(64) && SE.isKnownNegative(Size)) {
+      Size = SE.getConstant(IntegerType::get(Ctx, 64), 1ULL << 48);
+    }
     return std::make_shared<SimpleAccessRange>(
-        SE, PointerSCEV, SE.getSCEV(ElementSize));
+        SE, PointerSCEV, Size);
   }
 
   auto *MaskConstant = dyn_cast<Constant>(Mask);
