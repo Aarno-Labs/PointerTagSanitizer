@@ -88,16 +88,16 @@ static void foldObstackPointerReconstruction(Function &F) {
   }
 }
 
-static void normalizeNullGEPs(Function &F) {
-  // SCEV expansion can express an integer-to-pointer cast as byte arithmetic
-  // from null. Make the cast explicit so discovery does not inherit null's
-  // stripped representation when the integer contains an encoded pointer.
+static void normalizeIntegerBaseGEPs(Function &F) {
+  // A byte GEP from null can carry an encoded pointer in its index. A GEP
+  // from an integer literal can likewise carry the pointer's ID in its index
+  // rather than in the literal base. Put that pointer in the base operand
+  // before discovery assigns IDs to accesses.
   const DataLayout &DL = F.getDataLayout();
   for (Instruction &I : make_early_inc_range(instructions(F))) {
     auto *GEP = dyn_cast<GetElementPtrInst>(&I);
     if (!GEP || !GEP->getType()->isPointerTy() || GEP->getNumIndices() != 1 ||
-        !GEP->getSourceElementType()->isIntegerTy(8) ||
-        !isa<ConstantPointerNull>(GEP->getPointerOperand())) {
+        !GEP->getSourceElementType()->isIntegerTy(8)) {
       continue;
     }
     Value *Offset = GEP->getOperand(1);
@@ -110,7 +110,21 @@ static void normalizeNullGEPs(Function &F) {
       continue;
     }
     IRBuilder<> IRB(GEP);
-    Value *Pointer = IRB.CreateIntToPtr(Offset, GEP->getType());
+    ConstantInt *ConstantOffset;
+    Value *IndexedPointer;
+    Value *Pointer = nullptr;
+    if (isa<ConstantPointerNull>(GEP->getPointerOperand())) {
+      Pointer = IRB.CreateIntToPtr(Offset, GEP->getType());
+    } else if (match(GEP->getPointerOperand(),
+                     m_IntToPtr(m_ConstantInt(ConstantOffset))) &&
+               ConstantOffset->getType()->isIntegerTy(PointerBits) &&
+               match(Offset, m_PtrToInt(m_Value(IndexedPointer))) &&
+               IndexedPointer->getType() == GEP->getType()) {
+      Pointer = IRB.CreateGEP(IRB.getInt8Ty(), IndexedPointer, ConstantOffset);
+    }
+    if (!Pointer) {
+      continue;
+    }
     Pointer->takeName(GEP);
     GEP->replaceAllUsesWith(Pointer);
     GEP->eraseFromParent();
@@ -249,7 +263,7 @@ bool PTSanPreparationPass::run(PointerTagSanitizer &DS) {
 bool PTSanPreparationPass::run(PTSanAnalysisState &PTA) {
   expandModfIntrinsics(PTA.F);
   foldObstackPointerReconstruction(PTA.F);
-  normalizeNullGEPs(PTA.F);
+  normalizeIntegerBaseGEPs(PTA.F);
 
   // Clang can use TLS symbols directly in dynamic initializers. Normalize
   // those uses so discovery gives them the same source anchors as explicit
