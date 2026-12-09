@@ -47,6 +47,7 @@ CFLAGS-unwind.c += $(if $(filter %.os,$@),-mllvm -ptsan-strip-ptrtoint-function=
 CFLAGS-malloc.c += $(if $(filter %.os,$@),-I@ptsan_glibc_overlay@/allocator)
 CFLAGS-libc-start.c += $(if $(filter %.os,$@),-I@ptsan_glibc_overlay@/startup)
 CFLAGS-libc_early_init.c += $(if $(filter %.os,$@),-I@ptsan_glibc_overlay@/shared)
+CFLAGS-cxa_thread_atexit_impl.c += $(if $(filter %.os,$@),-include @ptsan_glibc_overlay@/shared/cxa_thread_atexit_impl.h)
 CFLAGS-pthread_create.c += $(if $(filter %.os,$@),-include @ptsan_glibc_overlay@/shared/threads.h)
 CFLAGS-cancellation.c += $(if $(filter %.os,$@),-include @ptsan_glibc_overlay@/shared/threads.h)
 CFLAGS-init-first.c += $(if $(filter %.os,$@),-include @ptsan_glibc_overlay@/shared/init-first.h)

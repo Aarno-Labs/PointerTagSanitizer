@@ -4,9 +4,10 @@
 ; SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 ;
 ; RUN: %opt_ptsan_wrappers -ptsan-stop-after=late-optimization %s | FileCheck %s
+; RUN: %opt_ptsan_wrappers -ptsan-32-bit-ids -ptsan-stop-after=late-optimization %s | FileCheck %s
 ; RUN: %opt_ptsan -ptsan-stop-after=discovery %s | FileCheck %s --check-prefix=TLS
 ;
-; Proxy linkage/visibility must match the alias, including for TLS IDs.
+; Proxies and TLS IDs retain the visibility of their globals and aliases.
 ; An interposable alias must not acquire its fallback's static bounds.
 
 target datalayout = "e-p:64:64"
@@ -16,9 +17,13 @@ target triple = "x86_64-unknown-linux-gnu"
 @overridden = weak hidden alias i32, ptr @fallback
 @tls_fallback = internal thread_local global i32 17
 @tls_overridden = weak hidden thread_local alias i32, ptr @tls_fallback
+@hidden_data = hidden global i32 17
+@hidden_tls = hidden thread_local global i32 17
 
 ; CHECK-DAG: @overridden.ptsan.ptr = weak hidden alias ptr, ptr @fallback.ptsan.ptr
 ; CHECK-DAG: @tls_overridden.ptsan.id = weak hidden thread_local alias {{i16|i32}}, ptr @tls_fallback.ptsan.id
+; CHECK-DAG: @hidden_data.ptsan.ptr = hidden global ptr @hidden_data
+; CHECK-DAG: @hidden_tls.ptsan.id = hidden thread_local global {{i16|i32}} 0
 
 define i32 @read_overridden() {
   %value = load volatile i32, ptr @overridden

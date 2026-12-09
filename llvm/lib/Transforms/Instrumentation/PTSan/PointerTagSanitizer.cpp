@@ -1181,6 +1181,7 @@ bool PointerTagSanitizer::instrumentGlobals() {
       TLSIDs[GV] = new GlobalVariable(
           M, IDTy, false, proxyLink, ConstantInt::get(IDTy, 0),
           GV->getName() + ".ptsan.id", nullptr, GV->getThreadLocalMode());
+      TLSIDs[GV]->setVisibility(GV->getVisibility());
       continue;
     }
 
@@ -1191,6 +1192,7 @@ bool PointerTagSanitizer::instrumentGlobals() {
           proxyLink,
           GV, // Bootstrap uses the raw address until the proxy constructor runs.
           GV->getName() + ".ptsan.ptr");
+    Proxy->setVisibility(GV->getVisibility());
     // errs() << "\t" << *Proxy << "\n";
     GlobalVariableProxies[GV] = Proxy;
     GlobalProxyTargets[Proxy] = GV;

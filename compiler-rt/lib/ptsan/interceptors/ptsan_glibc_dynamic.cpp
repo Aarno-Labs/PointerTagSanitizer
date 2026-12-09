@@ -24,18 +24,39 @@ using namespace __ptsan;
 extern "C" void ptsan_glibc_initialize_globals(void (*)(int),
                                                const dl_phdr_info *);
 extern "C" void __ptsan_finish_instrumented_libc_init();
-extern "C" void *ptsan_dynamic_tag(void *base, size_t size) {
+static void *ptsan_dynamic_tag(void *base, size_t size) {
   return set_id(base, ptsan_get_next_global_id(base, size));
 }
 // Keep explicit metadata symbol references in native code: compiling them as
 // ordinary C globals would create a second proxy for the same loader object.
 extern "C" void *RtldProxy asm("_rtld_global.ptsan.ptr");
 extern "C" void *RtldReadOnlyProxy asm("_rtld_global_ro.ptsan.ptr");
+static void *NativeMainMap;
+static void *NativeLibcMap;
+static void *TaggedMainMap;
+static void *TaggedLibcMap;
 extern "C" void *ptsan_dynamic_loader_globals(void *rtld, size_t rtld_size,
-                                              void *ro, size_t ro_size) {
+                                              void *ro, size_t ro_size,
+                                              void *main_map, void *libc_map,
+                                              size_t map_size) {
   RtldProxy = ptsan_dynamic_tag(rtld, rtld_size);
   RtldReadOnlyProxy = ptsan_dynamic_tag(ro, ro_size);
+  NativeMainMap = main_map;
+  NativeLibcMap = libc_map;
+  TaggedMainMap = ptsan_dynamic_tag(main_map, map_size);
+  TaggedLibcMap = ptsan_dynamic_tag(libc_map, map_size);
   return RtldProxy;
+}
+// The executable and libc maps have process lifetime. Their native aliases
+// stay with the loader, while checked libc uses the registered pointers.
+extern "C" void *ptsan_dynamic_link_map(void *map) {
+  if (map == NativeMainMap) {
+    return TaggedMainMap;
+  }
+  if (map == NativeLibcMap) {
+    return TaggedLibcMap;
+  }
+  return map;
 }
 struct clone_args;
 static int (*native_clone)(clone_args *, int (*)(void *), void *);
