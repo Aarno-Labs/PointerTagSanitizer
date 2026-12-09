@@ -13,6 +13,8 @@
 #include "ptsan_interceptors.h"
 #include "ptsan_ptr_utils.h"
 #include "ptsan_thread.h"
+#include "sanitizer_common/sanitizer_dense_map.h"
+#include "sanitizer_common/sanitizer_placement_new.h"
 #include <dlfcn.h>
 #include <link.h>
 #include <locale.h>
@@ -31,31 +33,25 @@ static void *ptsan_dynamic_tag(void *base, size_t size) {
 // ordinary C globals would create a second proxy for the same loader object.
 extern "C" void *RtldProxy asm("_rtld_global.ptsan.ptr");
 extern "C" void *RtldReadOnlyProxy asm("_rtld_global_ro.ptsan.ptr");
-static void *NativeMainMap;
-static void *NativeLibcMap;
-static void *TaggedMainMap;
-static void *TaggedLibcMap;
+using LinkMapTable = DenseMap<void *, void *>;
+static LinkMapTable *LinkMaps;
 extern "C" void *ptsan_dynamic_loader_globals(void *rtld, size_t rtld_size,
-                                              void *ro, size_t ro_size,
-                                              void *main_map, void *libc_map,
-                                              size_t map_size) {
+                                              void *ro, size_t ro_size) {
+  // Construct the table before registration and keep it live through teardown.
+  alignas(LinkMapTable) static char storage[sizeof(LinkMapTable)];
+  LinkMaps = new (storage) LinkMapTable();
   RtldProxy = ptsan_dynamic_tag(rtld, rtld_size);
   RtldReadOnlyProxy = ptsan_dynamic_tag(ro, ro_size);
-  NativeMainMap = main_map;
-  NativeLibcMap = libc_map;
-  TaggedMainMap = ptsan_dynamic_tag(main_map, map_size);
-  TaggedLibcMap = ptsan_dynamic_tag(libc_map, map_size);
   return RtldProxy;
 }
-// The executable and libc maps have process lifetime. Their native aliases
-// stay with the loader, while checked libc uses the registered pointers.
+extern "C" void ptsan_dynamic_register_link_map(void *map, size_t size) {
+  LinkMaps->insert({map, ptsan_dynamic_tag(map, size)});
+}
+// Startup maps have process lifetime. Their native aliases stay with the
+// loader, while checked libc uses the registered pointers.
 extern "C" void *ptsan_dynamic_link_map(void *map) {
-  if (map == NativeMainMap) {
-    return TaggedMainMap;
-  }
-  if (map == NativeLibcMap) {
-    return TaggedLibcMap;
-  }
+  if (auto *entry = LinkMaps->find(map))
+    return entry->second;
   return map;
 }
 struct clone_args;

@@ -1,10 +1,9 @@
 # REQUIRES: glibc-shared, glibc-strict
 # XFAIL: *
-# The startup-linked instrumented library has its own PTSan global and TLS
-# metadata. Shared glibc startup currently initializes only the executable and
-# libc, so the library's TLS guard fails before destructor registration.
+# The library's TLS guard still needs its per-image startup initializers.
+# The worker's thread_local destructor must run before pthread_join returns.
 # RUN: split-file %s %t.dir
-# RUN: %glibc_cxx -fPIC -c %t.dir/library.cpp -o %t.dir/library.o
+# RUN: %glibc_cxx -fPIC -fno-exceptions -c %t.dir/library.cpp -o %t.dir/library.o
 # RUN: %glibc_clang -shared -nostdlib %t.dir/library.o -o %t.dir/libtls.so
 # RUN: %glibc_cc %t.dir/main.c -L%t.dir \
 # RUN:   -Wl,-rpath,%t.dir -l:libtls.so -o %t
@@ -24,18 +23,22 @@ int __cxa_thread_atexit(void (*destroy)(void *), void *object, void *handle) {
 
 struct Tracker {
   int value = 17;
-  ~Tracker() { value = 0; }
+  ~Tracker();
 };
 
+static int destroyed;
+Tracker::~Tracker() { ++destroyed; }
 thread_local Tracker tracker;
 
 extern "C" int touch_tls() { return tracker.value; }
+extern "C" int destructor_count() { return destroyed; }
 
 //--- main.c
 #include <pthread.h>
 #include <stdio.h>
 
 extern int touch_tls(void);
+extern int destructor_count(void);
 
 static void *worker(void *arg) {
   (void)arg;
@@ -51,5 +54,5 @@ int main(void) {
     return 2;
   if (pthread_join(thread, &result) != 0)
     return 3;
-  return result != 0;
+  return result != 0 || destructor_count() != 1;
 }

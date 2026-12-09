@@ -35,8 +35,8 @@ extern void ptsan_dynamic_initialize(void (*)(int), void *(*)(const char *),
                                      __typeof(__syscall_cancel_arch) *,
                                      const struct dl_phdr_info *);
 extern void ptsan_dynamic_set_kernel_pointers(void *, void *);
-extern void *ptsan_dynamic_loader_globals(void *, size_t, void *, size_t,
-                                          void *, void *, size_t);
+extern void *ptsan_dynamic_loader_globals(void *, size_t, void *, size_t);
+extern void ptsan_dynamic_register_link_map(void *, size_t);
 static void *ptsan_rtld_proxy;
 // Keep the checked body out of the native entry before instrumentation.
 static void ptsan_checked_early_init(_Bool) __attribute__((noinline));
@@ -55,8 +55,10 @@ ptsan_libc_globals(int phase) {
   if (phase == 2) {
     ptsan_rtld_proxy = ptsan_dynamic_loader_globals(
         &_rtld_global, sizeof(_rtld_global), (void *)&_rtld_global_ro,
-        sizeof(_rtld_global_ro), GL(dl_ns)[LM_ID_BASE]._ns_loaded,
-        GL(dl_ns)[LM_ID_BASE].libc_map, sizeof(struct link_map));
+        sizeof(_rtld_global_ro));
+    for (struct link_map *map = GL(dl_ns)[LM_ID_BASE]._ns_loaded; map;
+         map = map->l_next)
+      ptsan_dynamic_register_link_map(map, sizeof(*map));
   }
 }
 

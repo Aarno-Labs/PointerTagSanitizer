@@ -11,13 +11,16 @@
 #include <libc-modules.h>
 #include <libc-symbols.h>
 #include <ldsodefs.h>
+#include <stdint.h>
 
 extern void *ptsan_dynamic_link_map(void *);
+extern uintptr_t ptsan_get_address(const void *);
 
 // Mirror glibc's main-map fallback before translating the pointer so its
 // existing assignment to lm_cache stores a registered map in either case.
 static struct link_map *ptsan_cxa_thread_link_map(ElfW(Addr) address) {
-  struct link_map *map = _dl_find_dso_for_object(address);
+  struct link_map *map =
+      _dl_find_dso_for_object(ptsan_get_address((const void *)address));
   if (map == NULL)
     map = GL(dl_ns)[LM_ID_BASE]._ns_loaded;
   return ptsan_dynamic_link_map(map);
