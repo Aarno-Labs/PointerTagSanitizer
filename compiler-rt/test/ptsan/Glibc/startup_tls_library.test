@@ -1,6 +1,4 @@
 # REQUIRES: glibc-shared, glibc-strict
-# XFAIL: glibc-id32
-# Strict ID32 still encodes the destructor's function alias as a data pointer.
 # The worker's thread_local destructor must run before pthread_join returns.
 # RUN: split-file %s %t.dir
 # RUN: %glibc_cxx -fPIC -fno-exceptions -c %t.dir/library.cpp -o %t.dir/library.o

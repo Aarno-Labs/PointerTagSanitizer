@@ -15,6 +15,10 @@ target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-f80:128-n8:16
 
 declare void @callback()
 declare void @consume(ptr)
+define void @callback_target() {
+  ret void
+}
+@callback_alias = alias void (), ptr @callback_target
 
 define ptr @return_function() {
 ; CHECK-LABEL: define ptr @return_function(
@@ -28,6 +32,13 @@ define void @pass_function() {
 ; CHECK-NOT: @ptsan_bounds
 ; CHECK: call void @consume(ptr @callback)
   call void @consume(ptr @callback)
+  ret void
+}
+
+define void @pass_function_alias() {
+; CHECK-LABEL: define void @pass_function_alias(
+; CHECK: call void @consume(ptr @callback_alias)
+  call void @consume(ptr @callback_alias)
   ret void
 }
 

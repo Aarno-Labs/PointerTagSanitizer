@@ -1407,6 +1407,10 @@ bool isUntaggedConstantPtr(Value *V) {
          isa<ConstantPointerNull>(V);
 }
 
+static bool isCodeAddress(Value *V) {
+  return isa<Function, BlockAddress>(V->stripPointerCastsAndAliases());
+}
+
 static bool isUntaggedStripValue(Value *V) {
   // Preserve explicit code addresses and literals. This does not imply that
   // stripping an unknown value with the same bits would leave it unchanged.
@@ -1414,7 +1418,7 @@ static bool isUntaggedStripValue(Value *V) {
   if (match(V, m_PtrToIntOrAddr(m_Value(Pointer)))) {
     return isUntaggedStripValue(Pointer);
   }
-  return isa<Function, BlockAddress>(V) || isUntaggedConstantPtr(V) ||
+  return isCodeAddress(V) || isUntaggedConstantPtr(V) ||
          isa<ConstantInt>(V) || isNativeStackAddress(V);
 }
 
@@ -1553,8 +1557,8 @@ Value *PTSanLowerer::lowerID16Tag(ID16TagAnchor Tag) {
 // left unchanged.
 Value *PTSanLowerer::lowerID32Tag(ID32TagAnchor Tag) {
   Value *V = Tag.getValue();
-  // Preserve null and literal sentinels by value, not by allocation ID.
-  if (isUntaggedConstantPtr(V)) {
+  // Code addresses, null, and literal sentinels have no allocation ID.
+  if (isCodeAddress(V) || isUntaggedConstantPtr(V)) {
     return V;
   }
 
