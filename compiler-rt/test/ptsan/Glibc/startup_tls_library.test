@@ -1,16 +1,17 @@
 # REQUIRES: glibc-shared, glibc-strict
 # XFAIL: *
-# The startup-linked third library has its own loader link_map. Strict libc
-# receives that map without PTSan bounds when it registers the TLS destructor.
+# The startup-linked instrumented library has its own PTSan global and TLS
+# metadata. Shared glibc startup currently initializes only the executable and
+# libc, so the library's TLS guard fails before destructor registration.
 # RUN: split-file %s %t.dir
-# RUN: %glibc_clang --driver-mode=g++ -O2 -fPIC -shared -nostdlib \
-# RUN:   %t.dir/library.cpp -o %t.dir/libtls.so
+# RUN: %glibc_cxx -fPIC -c %t.dir/library.cpp -o %t.dir/library.o
+# RUN: %glibc_clang -shared -nostdlib %t.dir/library.o -o %t.dir/libtls.so
 # RUN: %glibc_cc %t.dir/main.c -L%t.dir \
 # RUN:   -Wl,-rpath,%t.dir -l:libtls.so -o %t
 # RUN: %run %t
 
 //--- library.cpp
-// Build a native C++ library without bringing in a second C++ runtime.
+// Provide the C++ ABI entry without bringing in a second C++ runtime.
 extern "C" {
 void *__dso_handle __attribute__((visibility("hidden"))) = &__dso_handle;
 
