@@ -236,6 +236,13 @@ static void record_shared_constant_ranges(const dl_phdr_info *info) {
   }
 }
 
+#ifdef PTSAN_INSTRUMENTED_LIBC
+extern "C" SANITIZER_INTERFACE_ATTRIBUTE void
+ptsan_register_shared_constant_ranges(const dl_phdr_info *info) {
+  record_shared_constant_ranges(info);
+}
+#endif
+
 #ifndef PTSAN_INSTRUMENTED_LIBC
 // The executable is first. Other DSOs can unload, and the range table has no
 // removal path.
@@ -247,7 +254,7 @@ static int record_main_shared_constant_ranges(struct dl_phdr_info *info,
 #endif
 
 #ifdef PTSAN_INSTRUMENTED_LIBC
-void InitializeSharedConstantRanges(const dl_phdr_info *libc_info) {
+void InitializeSharedConstantRanges() {
   CHECK(SharedConstantRangeCount == 0);
   // Libc bootstrap cannot call instrumented dl_iterate_phdr before TLS.
   // Derive the load bias from the segment containing the linker-supplied
@@ -270,14 +277,10 @@ void InitializeSharedConstantRanges(const dl_phdr_info *libc_info) {
   }
   CHECK(found);
   record_shared_constant_ranges(&info);
-  if (libc_info) {
-    record_shared_constant_ranges(libc_info);
-  }
 }
 #else
-void InitializeSharedConstantRanges(const dl_phdr_info *libc_info) {
+void InitializeSharedConstantRanges() {
   CHECK(SharedConstantRangeCount == 0);
-  CHECK(libc_info == nullptr);
   // Called before global proxy constructors. Proxies initially contain raw
   // addresses, and strict bounds are deferred until initialization finishes.
   // Any future dl_iterate_phdr interceptor must preserve this bootstrap call.

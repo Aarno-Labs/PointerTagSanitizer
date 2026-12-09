@@ -7,8 +7,8 @@
 //===----------------------------------------------------------------------===//
 // Experimental startup-only shared glibc bridge. Reuse the instrumented-libc
 // runtime and boundary bodies; the public entries use sanitizer interposition.
-// This currently initializes exactly the executable and libc, not arbitrary
-// shared objects. Compile natively with the same encoding as those images.
+// The libc startup callback initializes globals across all loaded images.
+// Compile this bridge natively with the same pointer encoding.
 #include "ptsan.h"
 #include "ptsan_interceptors.h"
 #include "ptsan_ptr_utils.h"
@@ -16,15 +16,12 @@
 #include "sanitizer_common/sanitizer_dense_map.h"
 #include "sanitizer_common/sanitizer_placement_new.h"
 #include <dlfcn.h>
-#include <link.h>
 #include <locale.h>
 #include <malloc.h>
 #include <pthread.h>
 #include <sys/syscall.h>
 #include <sys/time.h>
 using namespace __ptsan;
-extern "C" void ptsan_glibc_initialize_globals(void (*)(int),
-                                               const dl_phdr_info *);
 extern "C" void __ptsan_finish_instrumented_libc_init();
 static void *ptsan_dynamic_tag(void *base, size_t size) {
   return set_id(base, ptsan_get_next_global_id(base, size));
@@ -69,18 +66,19 @@ extern "C" long __real___syscall_cancel_arch(volatile void *cancel, long nr,
   return native_cancel((volatile int *)cancel, nr, a, b, c, d, e, f);
 }
 static void initializeNativeFunctions(void *(*lookup)(const char *));
-extern "C" void ptsan_dynamic_initialize(void (*libc_globals)(int),
+extern "C" void ptsan_dynamic_initialize(void (*init_globals)(),
                                          void *(*lookup)(const char *),
                                          decltype(native_clone) clone,
-                                         NativeCancel cancel,
-                                         const dl_phdr_info *libc_info) {
+                                         NativeCancel cancel) {
   native_clone = clone;
   native_cancel = cancel;
   initializeNativeFunctions(lookup);
   // Global initialization creates pointers that the checked libc will use.
-  if (ClLAM)
+  if (ClLAM) {
     ptsan_enable_lam_u48();
-  ptsan_glibc_initialize_globals(libc_globals, libc_info);
+  }
+  __ptsan_init_ids();
+  init_globals();
   PTSanThread::InitTLS();
   __ptsan_init();
   uselocale(LC_GLOBAL_LOCALE);

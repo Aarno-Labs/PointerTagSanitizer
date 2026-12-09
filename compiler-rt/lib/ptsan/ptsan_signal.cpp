@@ -1,4 +1,4 @@
-//===-- ptsan_signal.cpp - Static-musl signal entry -------------------------===//
+//===-- ptsan_signal.cpp - Instrumented-libc signal entry -------------------===//
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
@@ -21,28 +21,30 @@ extern const SignalEntry __stop_ptsan_signal_entries[] SANITIZER_WEAK_ATTRIBUTE;
 struct SignalTable {
   const SignalEntry *Begin, *End;
 };
-// Additional startup images register before threads or application handlers
-// can run. Tables remain live and unchanged for the lifetime of the process.
+// Startup registers every image before threads or application handlers can
+// run. Tables remain live and unchanged for the lifetime of the process.
 static InternalMmapVectorNoCtor<SignalTable> SignalTables;
 extern "C" SANITIZER_INTERFACE_ATTRIBUTE void
 ptsan_register_signal_entries(const SignalEntry *Begin,
-                              const SignalEntry *End) {
-  SignalTables.push_back({Begin, End});
+                             const SignalEntry *End) {
+  if (Begin != End) {
+    SignalTables.push_back({Begin, End});
+  }
+}
+
+void __ptsan::RegisterStaticSignalEntries() {
+  ptsan_register_signal_entries(__start_ptsan_signal_entries,
+                                __stop_ptsan_signal_entries);
 }
 
 static const SignalEntry *findSignalEntry(void *Pointer, bool IsEntry) {
-  auto Find = [=](SignalTable Table) -> const SignalEntry * {
-    for (auto *E = Table.Begin; E && E != Table.End; ++E)
-      if ((IsEntry ? E->Entry : E->Handler) == Pointer)
+  for (const auto &Table : SignalTables) {
+    for (auto *E = Table.Begin; E != Table.End; ++E) {
+      if ((IsEntry ? E->Entry : E->Handler) == Pointer) {
         return E;
-    return nullptr;
-  };
-  if (auto *E =
-          Find({__start_ptsan_signal_entries, __stop_ptsan_signal_entries}))
-    return E;
-  for (const auto &Table : SignalTables)
-    if (auto *E = Find(Table))
-      return E;
+      }
+    }
+  }
   return nullptr;
 }
 

@@ -1075,6 +1075,50 @@ bool PointerTagSanitizer::sanitizeModule() {
   return Modified;
 }
 
+// Follow HWAddressSanitizer::createHwasanNote. The linker collects each
+// object's PTSan records into two tables and keeps one copy of this note per
+// executable or shared library. glibc can then find both tables before a
+// library constructor calls instrumented code in another library.
+void PointerTagSanitizer::emitGlibcImageNote() {
+  // Match ptsan_image_note in compiler-rt. The owner name includes its NUL
+  // terminator and is padded to a four-byte boundary.
+  auto *Name = ConstantDataArray::get(Ctx, "PTSAN-IMG\0\0");
+  auto *NoteTy = StructType::get(U32Ty, U32Ty, U32Ty, Name->getType(), U64Ty,
+                                 U64Ty, U64Ty, U64Ty);
+  auto *Note = new GlobalVariable(M, NoteTy, true, GlobalValue::PrivateLinkage,
+                                  nullptr, "__ptsan_image_note");
+  Note->setSection(".note.ptsan");
+  Note->setComdat(M.getOrInsertComdat(Note->getName()));
+  Note->setAlignment(Align(4));
+
+  // Both the note and the hidden table boundaries belong to this file.
+  // Their distance is fixed at link time, so the note can stay read-only.
+  auto *NoteAddress = ConstantExpr::getPtrToInt(Note, U64Ty);
+  auto OffsetTo = [&](StringRef Symbol) {
+    auto *Boundary = M.getOrInsertGlobal(Symbol, U8Ty);
+    Boundary->setVisibility(GlobalValue::HiddenVisibility);
+    return ConstantExpr::getSub(ConstantExpr::getPtrToInt(Boundary, U64Ty),
+                                NoteAddress);
+  };
+  Note->setInitializer(ConstantStruct::get(
+      NoteTy, ConstantInt::get(U32Ty, sizeof("PTSAN-IMG")),
+      ConstantInt::get(U32Ty, 32), ConstantInt::get(U32Ty, 0x5054534e), Name,
+      OffsetTo("__start_ptsan_global_init"), OffsetTo("__stop_ptsan_global_init"),
+      OffsetTo("__start_ptsan_signal_entries"),
+      OffsetTo("__stop_ptsan_signal_entries")));
+  markAsInstr(Note);
+
+  // Keep the signal section boundaries defined even if there are no handlers.
+  auto *EmptyTy = ArrayType::get(U8Ty, 0);
+  auto *Empty = new GlobalVariable(M, EmptyTy, true, GlobalValue::PrivateLinkage,
+                                   Constant::getNullValue(EmptyTy),
+                                   "__ptsan_empty_signal_entries");
+  Empty->setSection("ptsan_signal_entries");
+  Empty->setComdat(Note->getComdat());
+  markAsInstr(Empty);
+  appendToUsed(M, {Note, Empty});
+}
+
 bool PointerTagSanitizer::instrumentGlobals() {
   bool Modified = false;
   SmallPtrSet<GlobalVariable *, 4> SectionBoundaries;
@@ -1336,6 +1380,10 @@ bool PointerTagSanitizer::instrumentGlobals() {
     Record->setAlignment(DL.getPointerABIAlignment(0));
     markAsInstr(Record);
     appendToUsed(M, {Record});
+
+    if (Libc == InstrumentedLibc::Glibc) {
+      emitGlibcImageNote();
+    }
   } else {
     appendToGlobalCtors(M, InitTags, /*priority=*/0x1);
     appendToGlobalCtors(M, InitExterns, /*priority=*/0x0);

@@ -19,21 +19,12 @@
 #include <clone_internal.h>
 #include <pthreadP.h>
 
-// Each image owns its local initializer table; runtime phases span both images.
 #include "../../ptsan_instrumented_libc_abi.h"
-extern const struct ptsan_global_initializer __start_ptsan_global_init[]
-    __attribute__((visibility("hidden")));
-extern const struct ptsan_global_initializer __stop_ptsan_global_init[]
-    __attribute__((visibility("hidden")));
-extern const char __start_ptsan_signal_entries[]
-    __attribute__((visibility("hidden")));
-extern const char __stop_ptsan_signal_entries[]
-    __attribute__((visibility("hidden")));
 extern void ptsan_register_signal_entries(const void *, const void *);
-extern void ptsan_dynamic_initialize(void (*)(int), void *(*)(const char *),
+extern void ptsan_register_shared_constant_ranges(const struct dl_phdr_info *);
+extern void ptsan_dynamic_initialize(void (*)(void), void *(*)(const char *),
                                      __typeof(__clone_internal) *,
-                                     __typeof(__syscall_cancel_arch) *,
-                                     const struct dl_phdr_info *);
+                                     __typeof(__syscall_cancel_arch) *);
 extern void ptsan_dynamic_set_kernel_pointers(void *, void *);
 extern void *ptsan_dynamic_loader_globals(void *, size_t, void *, size_t);
 extern void ptsan_dynamic_register_link_map(void *, size_t);
@@ -41,24 +32,132 @@ static void *ptsan_rtld_proxy;
 // Keep the checked body out of the native entry before instrumentation.
 static void ptsan_checked_early_init(_Bool) __attribute__((noinline));
 
-__attribute__((disable_sanitizer_instrumentation, noinline)) static void
-ptsan_libc_globals(int phase) {
-  for (const struct ptsan_global_initializer *p = __start_ptsan_global_init;
-       p != __stop_ptsan_global_init; ++p) {
-    if (phase == 0)
-      p->externs();
-    if (phase == 1)
-      p->tags();
-    if (phase == 2)
-      p->pointers();
+// A link_map is the loader's record for one loaded file. Its program headers
+// describe regions of that file. PT_NOTE identifies a region containing ELF
+// notes. We can read our note in memory even if the file keeps both PTSan
+// tables private. Return false if the file has no PTSan note (e.g. ld.so).
+// This walk runs while tags are being set up and uses the loader's raw pointers.
+__attribute__((disable_sanitizer_instrumentation, noinline)) static _Bool
+ptsan_find_image_metadata(struct link_map *map, struct ptsan_image_metadata *image) {
+  for (size_t i = 0; i < map->l_phnum; ++i) {
+    const ElfW(Phdr) *phdr = &map->l_phdr[i];
+    if (phdr->p_type != PT_NOTE) {
+      continue;
+    }
+    // l_addr is the adjustment from link-time addresses to loaded addresses.
+    uintptr_t cursor = map->l_addr + phdr->p_vaddr;
+    uintptr_t end = cursor + phdr->p_filesz;
+    while (end - cursor >= sizeof(ElfW(Nhdr))) {
+      const ElfW(Nhdr) *header = (const ElfW(Nhdr) *)cursor;
+      // The header gives byte counts. Skip padding to reach the next record.
+      size_t name_size = ((size_t)header->n_namesz + 3) & ~(size_t)3;
+      size_t desc_size = ((size_t)header->n_descsz + 3) & ~(size_t)3;
+      size_t size = sizeof(*header) + name_size + desc_size;
+      if (size > end - cursor) {
+        break;
+      }
+      if (size == sizeof(struct ptsan_image_note) &&
+          header->n_namesz == 10 && header->n_descsz == 32 &&
+          header->n_type == PTSAN_IMAGE_NOTE_TYPE) {
+        const struct ptsan_image_note *note = (const void *)cursor;
+        const char name[] = "PTSAN-IMG";
+        _Bool matches = 1;
+        for (size_t j = 0; j < sizeof(name); ++j) {
+          if (note->name[j] != name[j]) {
+            matches = 0;
+          }
+        }
+        if (matches) {
+          image->init_begin = (const void *)(cursor + note->init_begin_offset);
+          image->init_end = (const void *)(cursor + note->init_end_offset);
+          image->signal_begin = (const void *)(cursor + note->signal_begin_offset);
+          image->signal_end = (const void *)(cursor + note->signal_end_offset);
+          return 1;
+        }
+      }
+      cursor += size;
+    }
   }
-  if (phase == 2) {
-    ptsan_rtld_proxy = ptsan_dynamic_loader_globals(
-        &_rtld_global, sizeof(_rtld_global), (void *)&_rtld_global_ro,
-        sizeof(_rtld_global_ro));
-    for (struct link_map *map = GL(dl_ns)[LM_ID_BASE]._ns_loaded; map;
-         map = map->l_next)
-      ptsan_dynamic_register_link_map(map, sizeof(*map));
+  return 0;
+}
+
+__attribute__((disable_sanitizer_instrumentation, noinline)) static void
+ptsan_register_image_and_seed_externs(const struct link_map *map,
+                                      const struct ptsan_image_metadata *image) {
+  struct dl_phdr_info info = {
+      .dlpi_addr = map->l_addr,
+      .dlpi_phdr = map->l_phdr,
+      .dlpi_phnum = map->l_phnum,
+  };
+  ptsan_register_shared_constant_ranges(&info);
+  ptsan_register_signal_entries(image->signal_begin, image->signal_end);
+  for (const struct ptsan_global_initializer *p = image->init_begin;
+       p != image->init_end; ++p) {
+    p->externs();
+  }
+}
+
+__attribute__((disable_sanitizer_instrumentation, noinline)) static void
+ptsan_assign_global_tags(const struct link_map *map,
+                         const struct ptsan_image_metadata *image) {
+  for (const struct ptsan_global_initializer *p = image->init_begin;
+       p != image->init_end; ++p) {
+    p->tags();
+  }
+}
+
+__attribute__((disable_sanitizer_instrumentation, noinline)) static void
+ptsan_replay_pointer_initializers(const struct link_map *map,
+                                  const struct ptsan_image_metadata *image) {
+  for (const struct ptsan_global_initializer *p = image->init_begin;
+       p != image->init_end; ++p) {
+    p->pointers();
+  }
+}
+
+typedef void (*ptsan_image_visitor)(const struct link_map *,
+                                    const struct ptsan_image_metadata *);
+
+__attribute__((disable_sanitizer_instrumentation, noinline)) static void
+ptsan_visit_image(struct link_map *map, ptsan_image_visitor visit) {
+  struct ptsan_image_metadata image;
+  if (ptsan_find_image_metadata(map, &image)) {
+    visit(map, &image);
+  }
+}
+
+__attribute__((disable_sanitizer_instrumentation, noinline)) static void
+ptsan_for_each_startup_image(ptsan_image_visitor visit) {
+  struct link_map *main_map = GL(dl_ns)[LM_ID_BASE]._ns_loaded;
+  struct link_map *libc_map = GL(dl_ns)[LM_ID_BASE].libc_map;
+  // Give the executable and libc first use of the fixed-size range table.
+  // Other libraries can precede libc in the loader's list.
+  ptsan_visit_image(main_map, visit);
+  ptsan_visit_image(libc_map, visit);
+  for (struct link_map *map = main_map->l_next; map; map = map->l_next) {
+    if (map != libc_map) {
+      ptsan_visit_image(map, visit);
+    }
+  }
+}
+
+__attribute__((disable_sanitizer_instrumentation, noinline)) static void
+ptsan_startup_globals(void) {
+  // A pointer such as p = &values[1] needs the tag assigned by the image
+  // defining values, even when the image containing p is visited first.
+  ptsan_for_each_startup_image(ptsan_register_image_and_seed_externs);
+  ptsan_for_each_startup_image(ptsan_assign_global_tags);
+  ptsan_for_each_startup_image(ptsan_replay_pointer_initializers);
+
+  // The loader also owns objects that instrumented libc will access. Give
+  // libc tagged pointers to those objects, including the maps it uses when
+  // registering TLS destructors.
+  ptsan_rtld_proxy = ptsan_dynamic_loader_globals(
+      &_rtld_global, sizeof(_rtld_global), (void *)&_rtld_global_ro,
+      sizeof(_rtld_global_ro));
+  for (struct link_map *map = GL(dl_ns)[LM_ID_BASE]._ns_loaded; map;
+       map = map->l_next) {
+    ptsan_dynamic_register_link_map(map, sizeof(*map));
   }
 }
 
@@ -91,17 +190,9 @@ ptsan_libc_native_lookup(const char *name) {
 
 __attribute__((disable_sanitizer_instrumentation, noinline)) void
 __libc_early_init(_Bool initial) {
-  // The main namespace's libc map exists before TLS and remains loaded.
-  const struct link_map *libc_map = GL(dl_ns)[LM_ID_BASE].libc_map;
-  struct dl_phdr_info libc_info = {
-      .dlpi_addr = libc_map->l_addr,
-      .dlpi_phdr = libc_map->l_phdr,
-      .dlpi_phnum = libc_map->l_phnum,
-  };
-  ptsan_dynamic_initialize(ptsan_libc_globals, ptsan_libc_native_lookup,
-                           __clone_internal, __syscall_cancel_arch, &libc_info);
-  ptsan_register_signal_entries(__start_ptsan_signal_entries,
-                                __stop_ptsan_signal_entries);
+  // All startup images are mapped before the loader runs their constructors.
+  ptsan_dynamic_initialize(ptsan_startup_globals, ptsan_libc_native_lookup,
+                           __clone_internal, __syscall_cancel_arch);
   ptsan_dynamic_set_kernel_pointers(
       ptsan_glibc_init_main_thread(), ptsan_glibc_main_thread_robust_list());
   ptsan_checked_early_init(initial);

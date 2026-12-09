@@ -1,0 +1,47 @@
+# REQUIRES: glibc-shared, glibc-strict
+# A startup library constructor must see initialized metadata for its globals.
+# RUN: split-file %s %t.dir
+# RUN: %glibc_cc -fPIC -c %t.dir/data.c -o %t.dir/data.o
+# RUN: %glibc_cc -fPIC -c %t.dir/access.c -o %t.dir/access.o
+# RUN: %glibc_clang -shared -nostdlib %t.dir/data.o %t.dir/access.o \
+# RUN:   -Wl,--version-script=%t.dir/exports.map -o %t.dir/libglobals.so
+# RUN: llvm-readobj --sections %t.dir/libglobals.so | FileCheck %s --check-prefix=NOTE
+# RUN: %glibc_cc %t.dir/main.c -L%t.dir -Wl,-rpath,%t.dir -lglobals -o %t
+# RUN: %run %t
+
+# Both object files contribute the same note. Keep one 56-byte record that
+# the loader can read without making the containing segment writable.
+# NOTE: Name: .note.ptsan (
+# NOTE-NEXT: Type: SHT_NOTE
+# NOTE: SHF_ALLOC
+# NOTE-NOT: SHF_WRITE
+# NOTE-NOT: Section {
+# NOTE: Size: 56
+
+//--- data.c
+int values[] = {11, 17};
+
+//--- access.c
+extern int values[];
+int *selected = &values[1];
+static int constructor_result;
+__attribute__((constructor)) static void check_library_constructor(void) {
+  constructor_result = *selected;
+}
+int *library_value(void) { return selected; }
+int library_constructor_result(void) { return constructor_result; }
+
+//--- exports.map
+{
+  global:
+    library_value;
+    library_constructor_result;
+  local: *;
+};
+
+//--- main.c
+extern int *library_value(void);
+extern int library_constructor_result(void);
+int main(void) {
+  return library_constructor_result() != 17 || *library_value() != 17;
+}

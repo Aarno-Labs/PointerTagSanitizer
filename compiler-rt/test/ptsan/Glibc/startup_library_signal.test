@@ -1,0 +1,45 @@
+# REQUIRES: glibc-shared, glibc-strict
+# A handler defined in one instrumented library object must be registered
+# before a second object passes it to sigaction.
+# RUN: split-file %s %t.dir
+# RUN: %glibc_cc -fPIC -c %t.dir/handler.c -o %t.dir/handler.o
+# RUN: %glibc_cc -fPIC -c %t.dir/control.c -o %t.dir/control.o
+# RUN: %glibc_clang -shared -nostdlib %t.dir/handler.o %t.dir/control.o \
+# RUN:   -Wl,--version-script=%t.dir/exports.map -o %t.dir/libsignal.so
+# RUN: %glibc_cc %t.dir/main.c -L%t.dir -Wl,-rpath,%t.dir -lsignal -o %t
+# RUN: %run %t
+
+//--- handler.c
+#include <signal.h>
+
+static volatile sig_atomic_t seen;
+void library_handler(int signal) { seen = signal; }
+int handler_result(void) { return seen; }
+
+//--- control.c
+#include <signal.h>
+
+extern void library_handler(int);
+extern int handler_result(void);
+
+int run_library_signal(void) {
+  struct sigaction action = {0};
+  action.sa_handler = library_handler;
+  if (sigemptyset(&action.sa_mask) != 0 ||
+      sigaction(SIGUSR1, &action, 0) != 0 || raise(SIGUSR1) != 0) {
+    return -1;
+  }
+  return handler_result();
+}
+
+//--- exports.map
+{
+  global: run_library_signal;
+  local: *;
+};
+
+//--- main.c
+#include <signal.h>
+
+extern int run_library_signal(void);
+int main(void) { return run_library_signal() != SIGUSR1; }

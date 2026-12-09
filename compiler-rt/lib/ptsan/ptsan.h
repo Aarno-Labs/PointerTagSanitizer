@@ -17,8 +17,6 @@
 #include "sanitizer_common/sanitizer_common.h"
 #include "sanitizer_common/sanitizer_libc.h"
 
-struct dl_phdr_info;
-
 SANITIZER_INTERFACE_ATTRIBUTE
 extern int ClLAM;
 
@@ -81,6 +79,6 @@ SANITIZER_INTERFACE_ATTRIBUTE void __ptsan_init_ids();
 SANITIZER_INTERFACE_ATTRIBUTE int ptsan_enable_lam_u48();
 
 void InitializeIDs();
-void InitializeSharedConstantRanges(const dl_phdr_info *libc_info = nullptr);
+void InitializeSharedConstantRanges();
 
 } //extern "C"

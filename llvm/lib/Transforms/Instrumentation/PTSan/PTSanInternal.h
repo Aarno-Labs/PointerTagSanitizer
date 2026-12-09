@@ -366,6 +366,7 @@ private:
 
   void initializeModule();
   bool instrumentGlobals();
+  void emitGlibcImageNote();
   void emitTLSInitializers(ArrayRef<GlobalVariable *> Globals,
                            PTSanIRB &ExternsIRB, PTSanIRB &TagsIRB);
   Value *getBoundsPtr(PTSanIRB &IRB, Value *ID,

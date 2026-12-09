@@ -139,34 +139,22 @@ extern const ptsan_global_initializer __stop_ptsan_global_init[]
     __attribute__((weak, visibility("hidden")));
 }
 
-static void initializeGlobals(void (*additional)(int) = nullptr,
-                              const dl_phdr_info *libc_info = nullptr) {
-  InitializeSharedConstantRanges(libc_info);
+static void initializeGlobals() {
+  InitializeSharedConstantRanges();
+  RegisterStaticSignalEntries();
   for (auto *module = __start_ptsan_global_init;
-       module != __stop_ptsan_global_init; ++module)
+       module != __stop_ptsan_global_init; ++module) {
     module->externs();
-  if (additional)
-    additional(0);
+  }
   for (auto *module = __start_ptsan_global_init;
-       module != __stop_ptsan_global_init; ++module)
+       module != __stop_ptsan_global_init; ++module) {
     module->tags();
-  if (additional)
-    additional(1);
+  }
   for (auto *module = __start_ptsan_global_init;
-       module != __stop_ptsan_global_init; ++module)
+       module != __stop_ptsan_global_init; ++module) {
     module->pointers();
-  if (additional)
-    additional(2);
+  }
 }
-
-#ifdef PTSAN_GLIBC_INTERCEPTION
-extern "C" SANITIZER_INTERFACE_ATTRIBUTE void
-ptsan_glibc_initialize_globals(void (*libc_globals)(int),
-                               const dl_phdr_info *libc_info) {
-  __ptsan_init_ids();
-  initializeGlobals(libc_globals, libc_info);
-}
-#endif
 
 #ifdef PTSAN_MUSL_INTERCEPTION
 static int callMain(int argc, char **argv, char **envp) {

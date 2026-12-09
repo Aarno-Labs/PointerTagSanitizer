@@ -72,6 +72,9 @@ struct SignalEntry {
 };
 static_assert(sizeof(SignalEntry) == 16);
 
+// Static startup gets its single table from the linker's section boundaries.
+void RegisterStaticSignalEntries();
+
 // Abort if the handler has no compatible compiler-generated entry.
 const SignalEntry *GetSignalEntry(void *Handler);
 // Preserve SIG_DFL/SIG_IGN; abort for an unknown handler entry.
